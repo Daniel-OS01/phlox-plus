@@ -57,7 +57,7 @@ export const SpeakerDot = ({ speaker }: SpeakerDotProps) => {
                 backgroundColor: unknown ? "transparent" : color,
                 border: unknown ? `1.5px solid ${color}` : "none",
                 boxSizing: "border-box",
-                marginRight: "6px",
+                marginInlineEnd: "6px",
                 verticalAlign: "middle",
             }}
             data-speaker={speaker}
@@ -81,6 +81,7 @@ export const SpeakerText = ({ text, highlightIndex, ...textProps }: SpeakerTextP
                 key={i}
                 as="div"
                 whiteSpace="pre-wrap"
+                dir="auto"
                 data-line={i}
                 className={highlightIndex === i ? "transcript-line--highlighted" : undefined}
                 {...textProps}

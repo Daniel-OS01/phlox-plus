@@ -281,6 +281,8 @@ const MarkdownRenderer = ({ children, citations, citationRemap, ...props }) => {
         <ReactMarkdown
             remarkPlugins={[remarkGfm, remarkInlineCitations]}
             components={{
+                p: ({ children }) => <p dir="auto">{children}</p>,
+                li: ({ children, className }) => <li dir="auto" className={className}>{children}</li>,
                 a: ({ href, children }) => {
                     if (href && href.startsWith("#citation-")) {
                         const n = parseInt(href.replace("#citation-", ""), 10);
@@ -340,12 +342,12 @@ const MarkdownRenderer = ({ children, citations, citationRemap, ...props }) => {
                     <Box
                         px={2}
                         py={1}
-                        textAlign="left"
+                        textAlign="start"
                         fontWeight="semibold"
                         borderWidth="1px"
                         borderColor="folio.line"
                         asChild
-                    ><th>
+                    ><th dir="auto">
                             {children}
                         </th></Box>
                 ),
@@ -356,7 +358,7 @@ const MarkdownRenderer = ({ children, citations, citationRemap, ...props }) => {
                         borderWidth="1px"
                         borderColor="folio.line"
                         asChild
-                    ><td>
+                    ><td dir="auto">
                             {children}
                         </td></Box>
                 ),

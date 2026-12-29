@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { screen, cleanup, fireEvent } from "@testing-library/react";
-import GroundedTextarea from "./GroundedTextarea";
+import { screen, cleanup, fireEvent, act } from "@testing-library/react";
+import GroundedTextarea, {
+    resolveParagraphDirection,
+    type TextDirection,
+} from "./GroundedTextarea";
 import { renderWithProviders, emotionStylesFor } from "../../test/utils";
 import { t } from "@/i18n";
 import type { LineCitation } from "../../utils/patient/types";
@@ -205,5 +208,242 @@ describe("GroundedTextarea verdict dot shapes", () => {
         expect(document.querySelector(".citation-badge")).toHaveClass(
             "citation-badge--conflict",
         );
+    });
+});
+
+describe("GroundedTextarea bidi direction and inline-end geometry", () => {
+    const MIXED_VALUE = [
+        "• Fatigue",
+        "• כותרת",
+        "• שורה שנייה עם ABC",
+        "• ABC טקסט",
+        "123/45",
+    ].join("\n");
+
+    const hebrewSupported: LineCitation = {
+        line_index: 1,
+        text: "• כותרת",
+        sources: [0],
+        contradicts: [],
+        verdict: "supported",
+    };
+
+    const mixedHebrewEndingEnglish: LineCitation = {
+        line_index: 2,
+        text: "• שורה שנייה עם ABC",
+        sources: [0],
+        contradicts: [],
+        verdict: "unverified",
+    };
+
+    const mockGeometry = (
+        root: HTMLElement,
+        clientWidth: number,
+        markers: Record<number, { top: number; left: number }>,
+    ) => {
+        Object.defineProperty(root, "clientWidth", {
+            configurable: true,
+            value: clientWidth,
+        });
+        Object.entries(markers).forEach(([index, pos]) => {
+            const marker = root.querySelector(
+                `[data-line-end='${index}']`,
+            ) as HTMLElement | null;
+            if (!marker) return;
+            Object.defineProperty(marker, "offsetTop", {
+                configurable: true,
+                value: pos.top,
+            });
+            Object.defineProperty(marker, "offsetLeft", {
+                configurable: true,
+                value: pos.left,
+            });
+        });
+    };
+
+    it("resolves per-paragraph direction for mixed Hebrew/English and explicit overrides", () => {
+        expect(resolveParagraphDirection("• Fatigue", "auto")).toBe("ltr");
+        expect(resolveParagraphDirection("• כותרת", "auto")).toBe("rtl");
+        expect(resolveParagraphDirection("• שורה שנייה עם ABC", "auto")).toBe("rtl");
+        expect(resolveParagraphDirection("• ABC טקסט", "auto")).toBe("ltr");
+        expect(resolveParagraphDirection("123/45", "auto")).toBe("ltr");
+        expect(resolveParagraphDirection("", "auto")).toBe("ltr");
+        expect(resolveParagraphDirection("• Fatigue", "rtl")).toBe("rtl");
+        expect(resolveParagraphDirection("• כותרת", "ltr")).toBe("ltr");
+    });
+
+    it("defaults to dir='auto' with plaintext bidi and per-paragraph mirror directions", () => {
+        const { container } = renderGrounded({
+            value: MIXED_VALUE,
+            citations: [supported, hebrewSupported, mixedHebrewEndingEnglish],
+        });
+        const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
+        expect(textarea).toHaveAttribute("dir", "auto");
+        expect(textarea.style.unicodeBidi).toBe("plaintext");
+
+        const mirror = container.querySelector(
+            "div[aria-hidden='true']",
+        ) as HTMLElement;
+        expect(mirror).toHaveAttribute("dir", "auto");
+        expect(mirror.style.unicodeBidi).toBe("plaintext");
+        expect(mirror.style.left).toBe("28px");
+        expect(mirror.style.right).toBe("28px");
+
+        const root = textarea.parentElement!;
+        const rootStyles = emotionStylesFor(root);
+        expect(rootStyles).toContain("padding-left: 28px");
+        expect(rootStyles).toContain("padding-right: 28px");
+
+        const lineDirs = Array.from(container.querySelectorAll("[data-line]")).map(
+            (el) => el.getAttribute("dir"),
+        );
+        expect(lineDirs).toEqual(["ltr", "rtl", "rtl", "ltr", "ltr"]);
+
+        container.querySelectorAll<HTMLElement>("[data-line-end]").forEach((m) => {
+            expect(m.style.unicodeBidi).toBe("isolate");
+        });
+    });
+
+    it("reserves only the left gutter for pure RTL text in auto mode", () => {
+        const { container } = renderGrounded({
+            value: "• כותרת\n• שורה שנייה עם ABC",
+            citations: [hebrewSupported],
+        });
+        const root = container.querySelector("textarea")!.parentElement!;
+        const rootStyles = emotionStylesFor(root);
+        expect(rootStyles).toContain("padding-left: 28px");
+        expect(rootStyles).not.toContain("padding-right");
+
+        const mirror = container.querySelector(
+            "div[aria-hidden='true']",
+        ) as HTMLElement;
+        expect(mirror.style.left).toBe("28px");
+        expect(mirror.style.right).toBe("0px");
+    });
+
+    it("supports explicit rtl and ltr overrides on textarea, mirror, and gutters", () => {
+        const { container, rerender } = renderGrounded({
+            value: "• Fatigue",
+            citations: [supported],
+            direction: "rtl" as TextDirection,
+        });
+        const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
+        const root = textarea.parentElement!;
+        const mirror = container.querySelector(
+            "div[aria-hidden='true']",
+        ) as HTMLElement;
+
+        expect(textarea).toHaveAttribute("dir", "rtl");
+        expect(textarea.style.unicodeBidi).toBe("");
+        expect(mirror).toHaveAttribute("dir", "rtl");
+        expect(mirror.style.left).toBe("28px");
+        expect(mirror.style.right).toBe("0px");
+        expect(emotionStylesFor(root)).toContain("padding-left: 28px");
+        expect(emotionStylesFor(root)).not.toContain("padding-right");
+        expect(container.querySelector("[data-line='0']")).toHaveAttribute(
+            "dir",
+            "rtl",
+        );
+
+        rerender(
+            <GroundedTextarea
+                value="• כותרת"
+                onChange={vi.fn()}
+                placeholder="x"
+                className="cohesive-textarea"
+                fieldKey="clinical_history"
+                rawTranscription={RAW}
+                citations={[hebrewSupported]}
+                direction="ltr"
+            />,
+        );
+        expect(textarea).toHaveAttribute("dir", "ltr");
+        expect(textarea.style.unicodeBidi).toBe("");
+        expect(mirror).toHaveAttribute("dir", "ltr");
+        expect(mirror.style.left).toBe("0px");
+        expect(mirror.style.right).toBe("28px");
+        expect(emotionStylesFor(root)).toContain("padding-right: 28px");
+        expect(emotionStylesFor(root)).not.toContain("padding-left");
+        expect(container.querySelector("[data-line='0']")).toHaveAttribute(
+            "dir",
+            "ltr",
+        );
+    });
+
+    it("anchors citation badges to inline-end on short, wrapped, and full-width RTL and mixed lines", () => {
+        const callbacks: ResizeObserverCallback[] = [];
+        const OriginalResizeObserver = globalThis.ResizeObserver;
+        globalThis.ResizeObserver = class {
+            constructor(cb: ResizeObserverCallback) {
+                callbacks.push(cb);
+            }
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        } as unknown as typeof ResizeObserver;
+
+        try {
+            const { container } = renderGrounded({
+                value: "• Fatigue\n• כותרת\n• שורה שנייה עם ABC",
+                citations: [supported, hebrewSupported, mixedHebrewEndingEnglish],
+            });
+            const root = container.querySelector("textarea")!.parentElement!;
+            // Mixed doc has 28px left and 28px right gutters; mirror width = 344px.
+            mockGeometry(root, 400, {
+                // Line 0 (LTR, wrapped onto row 2): ends at mirrorX = 120, top = 24
+                0: { top: 24, left: 120 },
+                // Line 1 (RTL, wrapped onto row 2): ends at mirrorX = 180, top = 72
+                1: { top: 72, left: 180 },
+                // Line 2 (RTL, full-width): reaches mirror left edge (mirrorX = 0), top = 120
+                2: { top: 120, left: 0 },
+            });
+
+            act(() => {
+                callbacks.forEach((cb) => cb([], {} as ResizeObserver));
+            });
+
+            const badges = Array.from(
+                container.querySelectorAll<HTMLElement>(".citation-badge"),
+            );
+            expect(badges).toHaveLength(3);
+
+            // LTR badge: leftGutter(28) + 120 + gap(6) = 154px
+            expect(emotionStylesFor(badges[0])).toContain("top: 24px");
+            expect(emotionStylesFor(badges[0])).toContain("left: 154px");
+
+            // RTL wrapped badge: leftGutter(28) + 180 - gap(6) - size(16) = 186px
+            expect(emotionStylesFor(badges[1])).toContain("top: 72px");
+            expect(emotionStylesFor(badges[1])).toContain("left: 186px");
+
+            // RTL full-width badge: leftGutter(28) + 0 - gap(6) - size(16) = 6px (inside left gutter)
+            expect(emotionStylesFor(badges[2])).toContain("top: 120px");
+            expect(emotionStylesFor(badges[2])).toContain("left: 6px");
+        } finally {
+            globalThis.ResizeObserver = OriginalResizeObserver;
+        }
+    });
+
+    it("preserves plain text and character offsets without injecting bidi control chars", () => {
+        const onChange = vi.fn();
+        const value = "• Fatigue\n• שורה שנייה עם ABC";
+        const { container } = renderGrounded({
+            value,
+            onChange,
+            citations: [supported, mixedHebrewEndingEnglish],
+        });
+        const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
+        expect(textarea.value).toBe(value);
+        expect(textarea.value.length).toBe(value.length);
+        expect(textarea.value).not.toMatch(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/);
+
+        // Mirror text for each line matches plain line verbatim (no injected chars).
+        expect(container.querySelector("[data-line='0']")?.textContent).toBe("• Fatigue");
+        expect(container.querySelector("[data-line='1']")?.textContent).toBe(
+            "• שורה שנייה עם ABC",
+        );
+
+        const nextValue = "• Fatigue\n• שורה שנייה עם ABC (עודכן)";
+        fireEvent.change(textarea, { target: { value: nextValue } });
+        expect(onChange).toHaveBeenCalledTimes(1);
     });
 });

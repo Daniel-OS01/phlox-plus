@@ -20,7 +20,7 @@ import { useTemplateSelection } from "../../utils/templates/templateContext";
 import { useTemplateChange } from "../../utils/hooks/useTemplateChange";
 import ConfirmDialog from "../common/ConfirmDialog";
 import AgentEditDiffMarker from "./AgentEditDiffMarker";
-import GroundedTextarea from "./GroundedTextarea";
+import GroundedTextarea, { type TextDirection } from "./GroundedTextarea";
 import SourceEditor from "./SourceEditor";
 import { citationKey } from "../../utils/patient/citations";
 import { isFullyUnverified, matchCitationsToLines } from "../../utils/patient/citationMatching";
@@ -89,6 +89,16 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
       templates,
       status: templateStatus,
     } = useTemplateSelection();
+
+    const [direction, setDirection] = useState<TextDirection>(() => {
+      try {
+        const value = localStorage.getItem("phlox.note.direction");
+        return value === "rtl" || value === "ltr" ? value : "auto";
+      } catch {
+        console.warn("note_direction_read_failed");
+        return "auto";
+      }
+    });
 
     const textareasRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
     // Fields edited locally since mount — clears the agent-edit review marker.
@@ -245,6 +255,7 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
             {field.field_name}:{persistentMarker}{agentEditMarker}{unverifiedMarker}
           </Text>
           <GroundedTextarea
+            direction={direction}
             placeholder={t("patient.enterTextPlaceholder")}
             value={fieldValue}
             onChange={(e) => {
@@ -290,7 +301,7 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
     return (
       <>
         <Box className="note-panel">
-          <Flex className="note-header" align="center" justify="space-between">
+          <Flex wrap="wrap" gap={2} className="note-header" align="center" justify="space-between">
             <Flex align="center">
               <HStack gap={2}>
                 <EditIcon size="1.2em" color="folio.accent" />
@@ -358,6 +369,29 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
                 </Flex>
               </Box>
             </Tooltip>
+            <NativeSelect.Root size="sm" width="auto">
+              <NativeSelect.Field
+                aria-label={t("patient.textDirection")}
+                value={direction}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  if (next !== "auto" && next !== "rtl" && next !== "ltr") {
+                    throw new Error(`Unhandled case: ${next}`);
+                  }
+                  setDirection(next);
+                  try {
+                    localStorage.setItem("phlox.note.direction", next);
+                  } catch {
+                    console.warn("note_direction_write_failed");
+                  }
+                }}
+              >
+                <option value="auto">{t("patient.autoDirection")}</option>
+                <option value="rtl">RTL</option>
+                <option value="ltr">LTR</option>
+              </NativeSelect.Field>
+              <NativeSelect.Indicator />
+            </NativeSelect.Root>
           </Flex>
 
           <Collapsible.Root open={!isSummaryCollapsed}>

@@ -3,6 +3,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
+import sqlcipher3
 from server.database.core.connection import get_db
 from server.database.repositories.jobs import (
     are_all_jobs_completed,
@@ -20,6 +21,63 @@ from server.database.repositories.templates import (
 from server.schemas.patient import Patient
 from server.utils.current_user import current_user_id, scoped
 from server.utils.helpers import format_name, split_name
+
+
+class RevisionConflict(ValueError):
+    """The encounter or selected revision is no longer current."""
+
+
+def current_revision(note_id: int) -> int | None:
+    """Read the current version of a visible encounter."""
+    scope, params = scoped("e.created_by")
+    with get_db().read() as cursor:
+        return cursor.execute(
+            f"""SELECT MAX(r.revision_id) FROM encounter_revisions r
+            JOIN encounters e ON e.id=r.encounter_id WHERE e.id=?{scope}""",
+            (note_id, *params),
+        ).fetchone()[0]
+
+
+def revisions(note_id: int) -> list[dict[str, object]]:
+    """Return the saved wording and exact source in newest-first order."""
+    scope, params = scoped("e.created_by")
+    with get_db().read() as cursor:
+        rows = cursor.execute(
+            f"""SELECT r.*,s.raw_transcription FROM encounter_revisions r
+            JOIN encounters e ON e.id=r.encounter_id
+            JOIN encounter_sources s ON s.id=r.source_id
+            WHERE e.id=?{scope} ORDER BY r.revision_id DESC""",
+            (note_id, *params),
+        ).fetchall()
+    return [
+        {
+            **dict(row),
+            "template_data": json.loads(row["template_data"] or "{}") or {},
+            "note_citations": json.loads(row["note_citations"] or "null"),
+        }
+        for row in rows
+    ]
+
+
+def _check_revision(cursor: sqlcipher3.Cursor, patient: Patient) -> None:
+    scope, params = scoped("created_by")
+    head = cursor.execute(
+        f"""SELECT MAX(r.revision_id) FROM encounters e
+        JOIN encounter_revisions r ON r.encounter_id=e.id WHERE e.id=?{scope}""",
+        (patient.id, *params),
+    ).fetchone()[0]
+    if head is None or (patient.revision_id is not None and patient.revision_id != head):
+        raise RevisionConflict("Reload the current revision before saving")
+    if patient.restored_from is None and patient.revision_origin != "restored":
+        return
+    if (
+        patient.revision_origin != "restored"
+        or not cursor.execute(
+            "SELECT 1 FROM encounter_revisions WHERE encounter_id=? AND revision_id=?",
+            (patient.id, patient.restored_from),
+        ).fetchone()
+    ):
+        raise RevisionConflict("Invalid restore target")
 
 
 def _attach_profile_demographics(row: dict[str, Any]) -> dict[str, Any]:
@@ -78,9 +136,9 @@ def save_patient(patient: Patient) -> int:
                     transcription_duration, process_duration,
                     primary_condition, final_letter, jobs_list,
                     all_jobs_completed, encounter_summary, note_citations,
-                    created_at, updated_at, created_by
+                    created_at, updated_at, created_by, revision_origin
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     patient.ur_number,
@@ -99,6 +157,7 @@ def save_patient(patient: Patient) -> int:
                     now,
                     now,
                     current_user_id(),
+                    patient.revision_origin,
                 ),
             )
             # Capture ID from this cursor immediately, before any nested write.
@@ -125,7 +184,7 @@ def save_patient(patient: Patient) -> int:
         raise
 
 
-def update_patient(patient: Patient) -> None:
+def update_patient(patient: Patient) -> int:
     """
     Update an existing patient in the database.
 
@@ -134,6 +193,7 @@ def update_patient(patient: Patient) -> None:
     """
     try:
         with get_db().transaction() as cursor:
+            _check_revision(cursor, patient)
             # First get existing patient data
             cursor.execute(
                 "SELECT template_data, jobs_list FROM encounters WHERE id = ?",
@@ -246,6 +306,7 @@ def update_patient(patient: Patient) -> None:
                     jobs_list = ?,
                     all_jobs_completed = ?,
                     note_citations = ?,
+                    revision_origin = ?, restored_from = ?,
                     updated_at = ?
                 WHERE id = ?{scope_sql}
                 """,
@@ -262,6 +323,8 @@ def update_patient(patient: Patient) -> None:
                     jobs_list_json,
                     all_jobs_completed,
                     json.dumps(patient.note_citations) if patient.note_citations else None,
+                    patient.revision_origin,
+                    patient.restored_from,
                     datetime.now().isoformat(),
                     patient.id,
                     *scope_params,
@@ -282,6 +345,10 @@ def update_patient(patient: Patient) -> None:
                         "phone": patient.phone,
                     },
                 )
+            return cursor.execute(
+                "SELECT MAX(revision_id) FROM encounter_revisions WHERE encounter_id=?",
+                (patient.id,),
+            ).fetchone()[0]
     except Exception as e:
         logging.error(f"Error updating patient: {e}")
         raise
@@ -405,13 +472,16 @@ def get_patient_by_id(note_id: int) -> dict[str, Any] | None:
         scope_sql, scope_params = scoped("created_by")
         with get_db().read() as cursor:
             cursor.execute(
-                f"SELECT * FROM encounters WHERE id = ?{scope_sql}",
+                f"""SELECT e.*, (SELECT MAX(revision_id) FROM encounter_revisions
+                    WHERE encounter_id=e.id) AS revision_id FROM encounters e WHERE e.id = ?{scope_sql}""",
                 (note_id, *scope_params),
             )
             row = cursor.fetchone()
             if not row:
                 return None
             patient = dict(row)
+            patient.pop("revision_origin", None)
+            patient.pop("restored_from", None)
 
         if patient["template_data"]:
             patient["template_data"] = json.loads(patient["template_data"])

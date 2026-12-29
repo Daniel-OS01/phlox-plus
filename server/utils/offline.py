@@ -13,7 +13,7 @@ OFFLINE = os.environ.get("PHLOX_OFFLINE", "") not in {"", "0", "false"}
 _READS = re.compile(
     r"/api/(?:auth/me|config/(?:status|user|global|options|prompts|capabilities)"
     r"|templates(?:/[\w.-]+)?|letter/(?:templates|fetch-letter)"
-    r"|note/(?:list|search|consent|id/\d+|outstanding-jobs|incomplete-jobs-count)"
+    r"|note/(?:list|search|consent|id/\d+(?:/revisions)?|outstanding-jobs|incomplete-jobs-count)"
     r"|dashboard/(?:todos|health))"
 )
 _WRITES = re.compile(

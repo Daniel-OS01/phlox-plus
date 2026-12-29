@@ -11,6 +11,8 @@ import type {
     SetStateAction,
 } from "react";
 import { useNavigate, useLocation } from "react-router";
+import { RevisionDiff } from "../components/patient/RevisionDiff";
+import { RevisionHistory } from "../components/patient/RevisionHistory";
 import PatientInfoBar from "../components/patient/PatientInfoBar";
 import NewNoteStartCard from "../components/patient/NewNoteStartCard";
 import { useScribe } from "../components/patient/Scribe";
@@ -193,6 +195,7 @@ const PatientDetails = ({
     const {
         handleTranscriptionComplete,
         replacementPending,
+        proposal,
         cancelReplacement,
         confirmReplacement,
     } = useTranscriptionApply({
@@ -207,7 +210,7 @@ const PatientDetails = ({
     });
 
     // Note generation for filed-but-ungenerated imports: run the LLM pass
-    // with the currently selected template, then persist immediately.
+    // with the selected template and wait for review before saving.
     const { reprocessTranscription } = useTranscription(
         (data, isReprocess) => handleTranscriptionComplete(data, isReprocess),
         setLoading,
@@ -233,7 +236,6 @@ const PatientDetails = ({
                 patient.transcription_duration,
                 true,
             );
-            await handleSavePatientData();
         } catch {
             // toast already raised by the transcription hook
         } finally {
@@ -361,13 +363,16 @@ const PatientDetails = ({
     };
 
     const handleDemographicsSave = async (updatedPatient: Patient) => {
-        setInitialPatient(updatedPatient);
-        if (!updatedPatient.id) return;
-        await patientApi.savePatientData(
+        if (!updatedPatient.id) {
+            setInitialPatient(updatedPatient);
+            return;
+        }
+        const receipt = await patientApi.savePatientData(
             { patientData: updatedPatient },
             toast,
             refreshSidebar,
         );
+        setInitialPatient({ ...updatedPatient, revision_id: receipt.revision_id });
     };
 
     // Functions for the Floating Action Menu
@@ -465,6 +470,12 @@ const PatientDetails = ({
             <VStack gap={[3, 4, 5]} align="stretch">
                 <PatientInfoBar patient={patient} onEdit={onOpenDemographics} />
 
+                {patient.id && <RevisionHistory key={patient.id} patient={patient}
+                    onRestore={(revision) => {
+                        setPatient(revision);
+                        setIsSummaryModified(true);
+                    }} />}
+
                 <Summary
                     ref={summaryRef}
                     isSummaryCollapsed={summary.isCollapsed}
@@ -556,7 +567,8 @@ const PatientDetails = ({
                 onClose={cancelReplacement}
                 onConfirm={confirmReplacement}
                 title={t("patient.replaceContent")}
-                body={t("patient.replaceContentBody")}
+                body={<>{t("patient.replaceContentBody")}<br />
+                    {proposal && <RevisionDiff before={patient} after={proposal} />}</>}
                 confirmLabel={t("patient.replaceConfirm")}
             />
             {/* Unsaved-work confirmation for the in-page patient switch */}

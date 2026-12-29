@@ -9,11 +9,14 @@ from pydantic import BaseModel, Field
 
 from server.database.repositories.analysis import generate_previous_visit_summary
 from server.database.repositories.encounter import (
+    RevisionConflict,
+    current_revision,
     delete_patient_by_id,
     get_latest_encounter,
     get_patient_by_id,
     get_patient_history,
     get_patients_by_date,
+    revisions,
     save_patient,
     update_patient,
     update_patient_reasoning,
@@ -142,6 +145,12 @@ async def ground_note_endpoint(request: GroundNoteRequest):
         raise HTTPException(status_code=500, detail="Internal server error") from e
 
 
+@router.get("/id/{note_id}/revisions")
+def note_revisions(note_id: int) -> list[dict[str, object]]:
+    """List only the requesting user's accessible versions."""
+    return revisions(note_id)
+
+
 @router.post("/save")
 async def save_patient_data(request: SavePatientRequest, background_tasks: BackgroundTasks):
     """Persist an encounter without scheduling inference for manual saves.
@@ -159,15 +168,17 @@ async def save_patient_data(request: SavePatientRequest, background_tasks: Backg
 
         # Save or update the patient immediately (no LLM call)
         if patient.id:
-            await asyncio.to_thread(update_patient, patient)
+            revision_id = await asyncio.to_thread(update_patient, patient)
             logging.info(f"Patient updated with ID: {patient.id}")
             note_id = patient.id
         else:
             note_id = await asyncio.to_thread(save_patient, patient)
             logging.info(f"Patient saved with ID: {note_id}")
 
+            revision_id = await asyncio.to_thread(current_revision, note_id)
+        receipt = {"id": note_id, "revision_id": revision_id}
         if OFFLINE or request.save_mode == "manual":
-            return {"id": note_id}
+            return receipt
 
         task_token = summarization_manager.generate_token()
         # Queue background summarization
@@ -189,7 +200,9 @@ async def save_patient_data(request: SavePatientRequest, background_tasks: Backg
         # Small delay for UI feedback - makes the save feel intentional
         await asyncio.sleep(0.3)
 
-        return {"id": note_id}
+        return receipt
+    except RevisionConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as e:
         logging.error(f"Error processing patient data: {e}")
         raise HTTPException(status_code=500, detail="Internal server error") from e

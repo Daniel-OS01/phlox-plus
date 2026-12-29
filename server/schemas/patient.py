@@ -9,6 +9,9 @@ class Patient(BaseModel):
     """
 
     id: int | None = None
+    revision_id: int | None = Field(default=None, gt=0)
+    revision_origin: Literal["manual", "generated", "restored"] = "manual"
+    restored_from: int | None = Field(default=None, gt=0)
     name: str
     first_name: str | None = None
     last_name: str | None = None

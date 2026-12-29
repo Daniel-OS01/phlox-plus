@@ -35,7 +35,7 @@ const ConfirmDialog = ({
                             </Heading>
                         </Dialog.Header>
                         <Dialog.CloseTrigger />
-                        <Dialog.Body>
+                        <Dialog.Body maxH="60vh" overflowY="auto">
                             <Text>{body}</Text>
                         </Dialog.Body>
                         <Dialog.Footer>

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { APP_VERSION } from "../../utils/constants/version";
 import VersionInfo from "./VersionInfo";
 import { renderWithProviders } from "../../test/utils";
 
@@ -31,10 +32,25 @@ beforeEach(() => {
 });
 
 describe("VersionInfo", () => {
+    it("aborts on unmount and never overlaps slow sidebar probes", async () => {
+        vi.useFakeTimers();
+        try {
+            settingsApiMock.fetchServerStatus.mockImplementation(() => new Promise(() => {}));
+            const { unmount } = renderWithProviders(<VersionInfo />);
+            await act(async () => vi.advanceTimersByTimeAsync(16000));
+            expect(settingsApiMock.fetchServerStatus).toHaveBeenCalledTimes(1);
+            const signal = settingsApiMock.fetchServerStatus.mock.calls[0][0];
+            unmount();
+            expect(signal.aborted).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("renders the expanded browser version controls", async () => {
         renderWithProviders(<VersionInfo />);
 
-        expect(screen.getByText("v2.5.2")).toBeInTheDocument();
+        expect(screen.getByText(`v${APP_VERSION}`)).toBeInTheDocument();
         await waitFor(() =>
             expect(settingsApiMock.fetchServerStatus).toHaveBeenCalledTimes(1),
         );
@@ -43,7 +59,7 @@ describe("VersionInfo", () => {
     it("renders the collapsed browser version controls", async () => {
         renderWithProviders(<VersionInfo isCollapsed />);
 
-        expect(screen.queryByText("v2.5.2")).not.toBeInTheDocument();
+        expect(screen.queryByText(`v${APP_VERSION}`)).not.toBeInTheDocument();
         await waitFor(() =>
             expect(settingsApiMock.fetchServerStatus).toHaveBeenCalledTimes(1),
         );
@@ -61,13 +77,13 @@ describe("VersionInfo", () => {
         await waitFor(() =>
             expect(settingsApiMock.fetchServerStatus).toHaveBeenCalledTimes(1),
         );
-        expect(screen.getByText("v2.5.2")).toBeInTheDocument();
+        expect(screen.getByText(`v${APP_VERSION}`)).toBeInTheDocument();
     });
 
     it("opens the changelog dialog from the version control", async () => {
         renderWithProviders(<VersionInfo />);
 
-        fireEvent.click(screen.getByText("v2.5.2"));
+        fireEvent.click(screen.getByText(`v${APP_VERSION}`));
         expect(await screen.findByText("GitHub")).toBeInTheDocument();
         expect(screen.getByRole("dialog")).toBeInTheDocument();
     });

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Box, Button, Heading, VStack, Text, Flex, Spinner, Icon } from "@chakra-ui/react";
 import { LuServer } from "react-icons/lu";
+import { pollSerially } from "../../utils/pollSerially";
 import { settingsApi } from "../../utils/api/settingsApi";
 import { isTauri } from "../../utils/helpers/apiConfig";
 import { isMacOS } from "../../utils/helpers/platform";
@@ -27,7 +28,7 @@ const LOADING_MESSAGES = [
 const POLL_INTERVAL = 2000; // ms - increased to reduce CPU load
 const TIMEOUT = 60000; // 60 seconds - increased for slower systems
 
-const ServerStartupLoader = ({ onReady, onError }) => {
+const ServerStartupLoader = ({ onReady, onError, onBack }) => {
 
   const { t } = useTranslation();
   const [messageIndex, setMessageIndex] = useState(0);
@@ -38,72 +39,42 @@ const ServerStartupLoader = ({ onReady, onError }) => {
   // Store callbacks and state in refs to avoid dependency issues
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
-  const shouldPollRef = useRef(shouldPoll);
-  const isTimedOutRef = useRef(isTimedOut);
-
-  // Keep refs in sync with state
   useEffect(() => {
     onReadyRef.current = onReady;
     onErrorRef.current = onError;
-    shouldPollRef.current = shouldPoll;
-    isTimedOutRef.current = isTimedOut;
-  }, [onReady, onError, shouldPoll, isTimedOut]);
+  }, [onReady, onError]);
 
-  // Single consolidated useEffect for all intervals
-  // Note: We track shouldPoll/isTimedOut inside the interval callbacks
-  // rather than as dependencies to prevent interval recreation
   useEffect(() => {
     if (!shouldPoll) return;
-
-    let elapsedInterval, pollInterval, messageInterval, timeoutId;
-
-    // Update elapsed time
-    elapsedInterval = setInterval(() => {
+    const progress = setInterval(() => {
       setElapsed((prev) => prev + POLL_INTERVAL);
+      setMessageIndex((prev) => (prev + 1) % LOADING_MESSAGES.length);
     }, POLL_INTERVAL);
 
-    // Poll server status - inline to avoid dependency issues
-    const pollServerStatusAsync = async () => {
-      // Check refs instead of state to avoid stale closures
-      if (shouldPollRef.current && !isTimedOutRef.current) {
-        try {
-          await settingsApi.fetchServerStatus(AbortSignal.timeout(5000));
-          shouldPollRef.current = false;
-          setShouldPoll(false);
-          onReadyRef.current();
-        } catch {
-          // Server not ready yet, continue polling
-        }
-      }
-    };
-
-    // Initial poll
-    pollServerStatusAsync();
-
-    // Set up polling interval
-    pollInterval = setInterval(pollServerStatusAsync, POLL_INTERVAL);
-
-    // Cycle loading messages every 2 seconds
-    messageInterval = setInterval(() => {
-      setMessageIndex((prev) => (prev + 1) % LOADING_MESSAGES.length);
-    }, 2000);
-
-    // Timeout after 30 seconds
-    timeoutId = setTimeout(() => {
-      shouldPollRef.current = false;
+    const stop = pollSerially({
+      request: settingsApi.fetchServerStatus,
+      interval: POLL_INTERVAL,
+      timeout: 5000,
+      onResponse: () => {
+        clearTimeout(deadline);
+        setShouldPoll(false);
+        onReadyRef.current();
+        return "stop";
+      },
+      onFailure: () => console.debug("startup_probe_not_ready"),
+    });
+    const deadline = setTimeout(() => {
+      stop();
       setShouldPoll(false);
       setIsTimedOut(true);
       onErrorRef.current(new Error(t("setup.serverStartup.timeout")));
     }, TIMEOUT);
 
-    // Cleanup ALL intervals
     return () => {
-      clearInterval(elapsedInterval);
-      clearInterval(pollInterval);
-      clearInterval(messageInterval);
-      clearTimeout(timeoutId);
+      stop();
+      clearInterval(progress);
+      clearTimeout(deadline);
     };
-
   }, [shouldPoll, t]);
 
   const handleRetry = () => {
@@ -169,6 +140,9 @@ const ServerStartupLoader = ({ onReady, onError }) => {
             >
               {t("setup.serverStartup.tryAgain")}
             </Button>
+            {onBack && <Button onClick={onBack} variant="folioSecondary">
+              {t("encryption.unlock")}
+            </Button>}
           </VStack>
         </Box>
       </Flex>

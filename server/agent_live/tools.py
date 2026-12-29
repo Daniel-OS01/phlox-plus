@@ -241,10 +241,8 @@ def get_live_tools_definition() -> list[dict[str, Any]]:
             "function": {
                 "name": "save_letter",
                 "description": (
-                    "Save the currently staged letter to the patient's "
-                    "encounter. Only call this when the clinician explicitly "
-                    "asks to save the letter. Saves the staged draft verbatim "
-                    "— it takes no content."
+                    "Direct the writer to review the staged letter in the editor. "
+                    "This tool cannot approve or persist a draft."
                 ),
                 "parameters": {
                     "type": "object",
@@ -794,25 +792,7 @@ def _save_letter(session) -> dict[str, Any]:
             "events": [],
         }
 
-    try:
-        from server.database.repositories.letter import update_patient_letter
-
-        updated = update_patient_letter(session.note_id, str(letter.get("content") or ""))
-        if not updated:
-            logger.error("save_letter: no row updated for note %s", session.note_id)
-            return {
-                "content": "Could not save the letter: the encounter was not found.",
-                "events": [],
-            }
-    except Exception as exc:
-        logger.error("save_letter: error: %s", exc)
-        return {"content": f"Error saving letter: {exc}", "events": []}
-
-    letter["saved"] = True
     return {
-        "content": "Letter saved to the encounter.",
-        "events": [
-            {"type": "letter_saved", "note_id": session.note_id},
-            {"type": "artifact_staged", "artifact": letter},
-        ],
+        "content": "Open the staged letter for review and save it in the editor after acceptance.",
+        "events": [],
     }

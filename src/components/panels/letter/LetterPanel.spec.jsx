@@ -177,7 +177,7 @@ describe("LetterPanel Folio shell", () => {
   it("falls back to the none-attached notice until a letter exists", () => {
     renderLetterPanel({ finalCorrespondence: "" });
     expect(
-      screen.getByDisplayValue("No letter attached to encounter"),
+      screen.getByPlaceholderText("No letter attached to encounter"),
     ).toBeInTheDocument();
   });
 });
@@ -541,7 +541,7 @@ describe("DictationWidget", () => {
     renderWithProviders(
       <DictationWidget
         patient={PATIENT}
-        setFinalCorrespondence={vi.fn()}
+        stageProposal={vi.fn()}
         letterTemplates={TEMPLATES}
         setLoading={vi.fn()}
         isDisabled={false}
@@ -599,16 +599,16 @@ describe("DictationWidget", () => {
   });
 
   it("dictates a letter end to end from the recording", async () => {
-    const setFinalCorrespondence = vi.fn();
+    const stageProposal = vi.fn();
     const setLoading = vi.fn();
-    renderWidget({ setFinalCorrespondence, setLoading });
+    renderWidget({ stageProposal, setLoading });
 
     await startRecording();
     stopRecording();
 
     await waitFor(() =>
-      expect(setFinalCorrespondence).toHaveBeenCalledWith(
-        "Polished letter.",
+      expect(stageProposal).toHaveBeenCalledWith(
+        "Polished letter.", "Rough dictated letter.",
       ),
     );
     expect(transcribeDictation).toHaveBeenCalledTimes(1);
@@ -694,10 +694,10 @@ describe("DictationWidget", () => {
   });
 
   it("toasts an error when dictation processing fails", async () => {
-    const setFinalCorrespondence = vi.fn();
+    const stageProposal = vi.fn();
     const setLoading = vi.fn();
     transcribeDictation.mockRejectedValue(new Error("boom"));
-    renderWidget({ setFinalCorrespondence, setLoading });
+    renderWidget({ stageProposal, setLoading });
 
     await startRecording();
     stopRecording();
@@ -707,7 +707,7 @@ describe("DictationWidget", () => {
         expect.objectContaining({ type: "error" }),
       ),
     );
-    expect(setFinalCorrespondence).not.toHaveBeenCalled();
+    expect(stageProposal).not.toHaveBeenCalled();
     expect(setLoading).toHaveBeenCalledWith(false);
     expect(screen.getByRole("button", { name: "Dictate" })).toBeEnabled();
   });

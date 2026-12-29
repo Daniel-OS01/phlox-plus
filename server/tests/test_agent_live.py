@@ -437,7 +437,7 @@ async def test_list_letter_templates_error(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_save_letter_saves_staged_letter(monkeypatch):
+async def test_save_letter_requires_editor_review(monkeypatch):
     session = _make_session(note_id=42)
     session.staged_artifacts = [
         {
@@ -455,12 +455,9 @@ async def test_save_letter_saves_staged_letter(monkeypatch):
 
     result = await execute_live_tool(session, "save_letter", {})
 
-    assert saved == {"note_id": 42, "letter": "Dear GP, ..."}
-    assert session.staged_artifacts[0]["saved"] is True
-    assert [e["type"] for e in result["events"]] == [
-        "letter_saved",
-        "artifact_staged",
-    ]
+    assert saved == {}
+    assert "review" in result["content"]
+    assert result["events"] == []
 
 
 @pytest.mark.asyncio

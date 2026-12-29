@@ -18,13 +18,14 @@ export const useLetterOrchestration = ({
     const letterHook = useLetter(setIsModified);
     const { loadLetter, generateLetter, saveLetter, setFinalCorrespondence, resetLetter } = letterHook;
 
-    // Load letter when patient changes
+    const identity = patient?.id ?? patient?.ur_number ?? null;
     useEffect(() => {
+        resetLetter();
         if (patient?.id) {
             loadLetter(patient.id);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [patient?.id]);
+    }, [identity]);
 
     // Pipe resetLetter up to App via onResetLetter prop
     useEffect(() => {
@@ -43,7 +44,7 @@ export const useLetterOrchestration = ({
     );
 
     const handleLetterSave = async () => {
-        if (!patient?.id) return;
+        if (!patient?.id || letterHook.pendingProposal) return;
         await saveLetter(patient.id);
         setIsModified(false);
     };
@@ -58,6 +59,10 @@ export const useLetterOrchestration = ({
     );
 
     return {
+        pendingProposal: letterHook.pendingProposal,
+        stageProposal: letterHook.stageProposal,
+        acceptProposal: letterHook.acceptProposal,
+        discardProposal: letterHook.discardProposal,
         finalCorrespondence: letterHook.finalCorrespondence,
         loading: letterHook.loading,
         setFinalCorrespondence: setFinalCorrespondenceWithFlag,

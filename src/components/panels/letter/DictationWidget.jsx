@@ -70,7 +70,7 @@ const WaveformVisualizer = React.memo(({ isRecording, isPaused, timer }) => {
 
 const DictationWidget = ({
   patient,
-  setFinalCorrespondence,
+  stageProposal,
   letterTemplates,
   _setIsRefining,
   setLoading,
@@ -82,9 +82,11 @@ const DictationWidget = ({
   const [timer, setTimer] = useState(0);
   const audioRecorderRef = useRef(null);
   const timerIntervalRef = useRef(null);
+  const activeRequest = useRef(null);
 
   useEffect(() => {
     return () => {
+      activeRequest.current?.abort();
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
       if (audioRecorderRef.current) {
         audioRecorderRef.current.stop().catch(() => {});
@@ -136,6 +138,9 @@ const DictationWidget = ({
   };
 
   const processRecording = async (wavBlob) => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
     setIsProcessing(true);
     if (setLoading) setLoading(true);
 
@@ -146,6 +151,7 @@ const DictationWidget = ({
 
       const transcribeData =
           await transcriptionApi.transcribeDictation(formData);
+      if (controller.signal.aborted) return;
       const transcription = transcribeData.transcription;
 
       if (!transcription) {
@@ -168,6 +174,7 @@ const DictationWidget = ({
       };
 
       const letterResponse = await letterApi.generateLetter({
+        signal: controller.signal,
         patientName: patient?.name || "Unknown",
         gender: patient?.gender || "Unknown",
         dob: patient?.dob || "Unknown",
@@ -177,7 +184,8 @@ const DictationWidget = ({
       });
 
       if (letterResponse && letterResponse.letter) {
-        setFinalCorrespondence(letterResponse.letter);
+        if (controller.signal.aborted) return;
+        stageProposal(letterResponse.letter, transcription);
         toaster.create({
           title: t("toast.success"),
           description: t("dictation.generated"),
@@ -188,6 +196,7 @@ const DictationWidget = ({
         throw new Error("Failed to generate letter content");
       }
     } catch (error) {
+      if (controller.signal.aborted) return;
       console.error("Error processing dictation:", error);
       toaster.create({
         title: t("toast.error"),

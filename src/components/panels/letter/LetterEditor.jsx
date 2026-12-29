@@ -49,8 +49,8 @@ const LetterEditor = ({
       >
         <Textarea
           dir="auto"
-          placeholder={t("letter.placeholder")}
-          value={finalCorrespondence || t("letter.toast.noneAttached")}
+          placeholder={t("letter.toast.noneAttached")}
+          value={finalCorrespondence || ""}
           onChange={(event) => onLetterChange(event.target.value)}
           flex="1"
           minHeight="0"

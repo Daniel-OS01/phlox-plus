@@ -81,7 +81,7 @@ async def generate_letter_content(
     prompts = config_manager.get_prompts_and_options()
     llm_client = get_llm_client()
 
-    age = calculate_age(dob)
+    age = calculate_age(dob) if dob else "unknown"
 
     json_schema_instruction = (
         "Output MUST be ONLY valid JSON with top-level key "
@@ -91,6 +91,12 @@ async def generate_letter_content(
     try:
         # Build a single system message (merge system prompt + doctor context)
         system_content = prompts["prompts"]["letter"]["system"] + "\n\n" + json_schema_instruction
+
+        system_content += (
+            "\nUse only facts and requests supported by the supplied note or explicit writer "
+            "instructions. Preserve uncertainty and negation. Do not add requests, recommendations, "
+            "negative findings or actions from template examples or earlier drafts."
+        )
 
         # Add doctor context if available
         user_settings = config_manager.get_user_settings()

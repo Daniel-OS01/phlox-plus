@@ -11,6 +11,7 @@ import { AppInitContext } from "./utils/context/appInit";
 import AppLayout from "./components/layout/AppLayout";
 import AppRoutes from "./components/layout/AppRoutes";
 import ConfirmDialog from "./components/common/ConfirmDialog";
+import DisclaimerModal from "./components/modals/DisclaimerModal";
 import NewNoteModal from "./components/modals/NewNoteModal";
 import CompanionImportModal from "./components/modals/CompanionImportModal";
 import { useDisclosure } from "@chakra-ui/react";
@@ -32,7 +33,7 @@ function AppContent({ setIsInitializing }: AppContentProps) {
     const { t } = useTranslation();
     const [isModified, setIsModified] = useState(false);
     const [isFromOutstandingJobs, setIsFromOutstandingJobs] = useState(false);
-    const { isAdmin, patientScope, setPatientScope } = usePatientScope();
+    const { noticeProfile, isAdmin, patientScope, setPatientScope } = usePatientScope();
 
     // App-level patient "session": briefcase patient + shared selectedDate +
     // new-note actions. The editor (PatientDetails) owns its own copy.
@@ -115,6 +116,9 @@ function AppContent({ setIsInitializing }: AppContentProps) {
 
     return (
         <>
+            {noticeProfile !== undefined && (
+                <DisclaimerModal key={noticeProfile} profile={noticeProfile} />
+            )}
             <AppLayout
                 isSmallScreen={isSmallScreen}
                 isCollapsed={isSidebarCollapsed}

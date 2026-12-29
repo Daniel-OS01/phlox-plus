@@ -8,6 +8,9 @@ const STORAGE_KEY = "phlox-patient-scope";
 // Desktop (Tauri) is always single-admin, so the toggle is hidden, the
 // identity fetch is skipped entirely, and the scope is pinned to "all".
 export const usePatientScope = () => {
+    const [noticeProfile, setNoticeProfile] = useState(() =>
+        isTauri() ? "desktop" : undefined,
+    );
     const [isAdmin, setIsAdmin] = useState(false);
     const [patientScope, setPatientScopeState] = useState(() =>
         isTauri() ? "all" : localStorage.getItem(STORAGE_KEY) || "mine",
@@ -19,8 +22,14 @@ export const usePatientScope = () => {
         }
         authApi
             .fetchMe()
-            .then((me) => setIsAdmin(me?.role === "admin"))
-            .catch(() => setIsAdmin(false)); // fail-closed
+            .then((me) => {
+                setIsAdmin(me?.role === "admin");
+                setNoticeProfile(Number.isSafeInteger(me?.id) ? String(me.id) : null);
+            })
+            .catch(() => {
+                setIsAdmin(false);
+                setNoticeProfile(null);
+            });
     }, []);
 
     const setPatientScope = useCallback((scope) => {
@@ -30,5 +39,5 @@ export const usePatientScope = () => {
         setPatientScopeState(scope);
     }, []);
 
-    return { isAdmin, patientScope, setPatientScope };
+    return { noticeProfile, isAdmin, patientScope, setPatientScope };
 };

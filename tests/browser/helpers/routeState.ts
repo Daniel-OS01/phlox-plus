@@ -25,7 +25,7 @@ export async function openSeededApp(
             localStorage.setItem("phlox_api_token", "seed-token");
             localStorage.setItem("phlox-patient-scope", "mine");
             if (!showDisclaimer) {
-                sessionStorage.setItem("disclaimerShown", "true");
+                localStorage.setItem("phlox.notice.accepted.1", "true");
             }
 
             let seed = 0x50484c58;

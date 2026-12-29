@@ -29,8 +29,27 @@ const MIRROR_STYLE: React.CSSProperties = {
 };
 
 const GUTTER_PX = 28;
+const BADGE_SIZE_PX = 16;
 // Gap between a line's last character and its badge.
 const BADGE_GAP_PX = 6;
+
+export type TextDirection = "auto" | "rtl" | "ltr";
+
+// UAX #9 P2/P3: first strong letter or explicit LRM/RLM/ALM determines
+// per-paragraph base direction when direction === "auto".
+const FIRST_STRONG_RE = /[\p{L}\u200E\u200F\u061C]/u;
+const RTL_STRONG_RE =
+  /[\u05D0-\u05EA\u05EF-\u05F4\u061C\u0620-\u064A\u066E-\u06D3\u06FA-\u06FF\u0710-\u072F\u074D-\u07A5\u07C0-\u07EA\u0800-\u0815\u0840-\u0858\u08A0-\u08FF\u200F\uFB1D-\uFB4F\uFB50-\uFDFF\uFE70-\uFEFC]/;
+
+export const resolveParagraphDirection = (
+  line: string,
+  direction: TextDirection = "auto",
+): "ltr" | "rtl" => {
+  if (direction === "rtl" || direction === "ltr") return direction;
+  const match = FIRST_STRONG_RE.exec(line);
+  if (!match) return "ltr";
+  return RTL_STRONG_RE.test(match[0]) ? "rtl" : "ltr";
+};
 
 // One dot language for all verdicts: filled success (supported — deliberately
 // quiet), hollow warning (unverified — mirrors SpeakerDot's hollow S?
@@ -65,6 +84,7 @@ interface GroundedTextareaProps {
   onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => void;
   placeholder?: string;
   className?: string;
+  direction?: TextDirection;
   textareaRef?: (element: HTMLTextAreaElement | null) => void;
   fieldKey: string;
   /** Present only when grounding is active for this field (guard passed by caller). */
@@ -129,6 +149,7 @@ const GroundedTextarea = ({
   onChange,
   placeholder,
   className,
+  direction = "auto",
   textareaRef,
   fieldKey,
   citations,
@@ -147,6 +168,18 @@ const GroundedTextarea = ({
   });
 
   const overlayActive = Boolean(citations && citations.length > 0);
+  const lines = value.split("\n");
+  const lineDirections = lines.map((line) =>
+    resolveParagraphDirection(line, direction),
+  );
+  const hasLtr =
+    direction === "ltr" ||
+    (direction === "auto" && lineDirections.some((dir) => dir === "ltr"));
+  const hasRtl =
+    direction === "rtl" ||
+    (direction === "auto" && lineDirections.some((dir) => dir === "rtl"));
+  const leftGutterPx = overlayActive && hasRtl ? GUTTER_PX : 0;
+  const rightGutterPx = overlayActive && hasLtr ? GUTTER_PX : 0;
 
   const measure = useCallback(() => {
     const mirror = mirrorRef.current;
@@ -159,7 +192,7 @@ const GroundedTextarea = ({
         left: marker.offsetLeft,
       };
     });
-    const nextMaxLeft = root.clientWidth - 16;
+    const nextMaxLeft = Math.max(0, root.clientWidth - BADGE_SIZE_PX);
     setLayout((prev) =>
       sameAnchors(prev.anchors, next) && prev.maxLeft === nextMaxLeft
         ? prev
@@ -169,7 +202,7 @@ const GroundedTextarea = ({
 
   useLayoutEffect(() => {
     measure();
-  }, [value, overlayActive, measure]);
+  }, [value, overlayActive, direction, measure]);
 
   useEffect(() => {
     const textarea = rootRef.current?.querySelector("textarea");
@@ -187,44 +220,69 @@ const GroundedTextarea = ({
     <Box
       ref={rootRef}
       position="relative"
-      pr={overlayActive ? `${GUTTER_PX}px` : undefined}
+      pl={leftGutterPx ? `${leftGutterPx}px` : undefined}
+      pr={rightGutterPx ? `${rightGutterPx}px` : undefined}
     >
       <TextareaAutosize
         placeholder={placeholder}
         value={value}
         onChange={onChange}
         className={className}
-        style={{ width: "100%" }}
+        dir={direction}
+        style={{
+          width: "100%",
+          ...(direction === "auto" ? { unicodeBidi: "plaintext" } : {}),
+        }}
         ref={textareaRef}
       />
       {overlayActive && (
         <div
           ref={mirrorRef}
           aria-hidden="true"
-          style={{ ...MIRROR_STYLE, right: `${GUTTER_PX}px` }}
+          dir={direction}
+          style={{
+            ...MIRROR_STYLE,
+            left: `${leftGutterPx}px`,
+            right: `${rightGutterPx}px`,
+            ...(direction === "auto" ? { unicodeBidi: "plaintext" } : {}),
+          }}
         >
-          {value.split("\n").map((line, index) => (
-            <span key={index} data-line={index}>
+          {lines.map((line, index) => (
+            <div
+              key={index}
+              data-line={index}
+              dir={lineDirections[index]}
+              style={{ minHeight: "1.5em" }}
+            >
               {line}
-              {/* Zero-size marker lands exactly after the last character,
-                  on the line's final visual row — the badge anchor. */}
-              <span data-line-end={index} />
-              {"\n"}
-            </span>
+              {/* Zero-size isolated marker lands at the paragraph's inline-end
+                  on its final visual row (right for LTR, left for RTL). */}
+              <span
+                data-line-end={index}
+                style={{ unicodeBidi: "isolate" }}
+              />
+            </div>
           ))}
         </div>
       )}
       {overlayActive &&
         matched.map(({ citation, anchorLineIndex }) => {
-          // Tight to the text: badge sits just past the line's last
-          // character; full-width lines clamp into the right gutter shelf.
+          // Tight to the text: badge sits just past the line's inline-end
+          // character; full-width lines clamp into the inline-end gutter shelf.
           const anchor = layout.anchors[anchorLineIndex];
+          const lineDir = lineDirections[anchorLineIndex] ?? "ltr";
+          const anchorX = leftGutterPx + (anchor?.left ?? 0);
+          const badgeLeft =
+            lineDir === "rtl"
+              ? Math.max(0, anchorX - BADGE_GAP_PX - BADGE_SIZE_PX)
+              : Math.min(anchorX + BADGE_GAP_PX, layout.maxLeft);
           return (
             <CitationBadge
               key={`${fieldKey}-${citation.line_index}`}
               citation={citation}
               top={anchor?.top ?? 0}
-              left={Math.min((anchor?.left ?? 0) + BADGE_GAP_PX, layout.maxLeft)}
+              left={badgeLeft}
+              lineDirection={lineDir}
               rawTranscription={rawTranscription}
               onCiteLine={onCiteLine}
               onDismiss={onDismiss}
@@ -240,6 +298,7 @@ const CitationBadge = ({
   citation,
   top,
   left,
+  lineDirection,
   rawTranscription,
   onCiteLine,
   onDismiss,
@@ -248,6 +307,7 @@ const CitationBadge = ({
   citation: LineCitation;
   top: number;
   left: number;
+  lineDirection: "ltr" | "rtl";
   rawTranscription?: string | null;
   onCiteLine?: (lineIndex: number) => void;
   onDismiss?: (fieldKey: string, lineIndex: number) => void;
@@ -275,7 +335,7 @@ const CitationBadge = ({
     <Popover.Root
       open={open}
       onOpenChange={(details) => setOpen(details.open)}
-      positioning={{ placement: "left" }}
+      positioning={{ placement: lineDirection === "rtl" ? "right" : "left" }}
     >
       <Popover.Trigger asChild>
         <Box
@@ -283,8 +343,8 @@ const CitationBadge = ({
           position="absolute"
           left={`${left}px`}
           top={`${top}px`}
-          height="16px"
-          minWidth="16px"
+          height={`${BADGE_SIZE_PX}px`}
+          minWidth={`${BADGE_SIZE_PX}px`}
           display="inline-flex"
           alignItems="center"
           justifyContent="center"

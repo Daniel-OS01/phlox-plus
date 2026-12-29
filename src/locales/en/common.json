@@ -556,6 +556,8 @@
         "replaceContent": "Replace existing content?",
         "replaceContentBody": "The new result would replace existing source text or note fields.",
         "replaceConfirm": "Replace",
+        "textDirection": "Note text direction",
+        "autoDirection": "Auto direction",
         "startText": "Start with text",
         "typeOrPaste": "Type or paste a transcript",
         "sourceEditor": {

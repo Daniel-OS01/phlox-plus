@@ -48,12 +48,14 @@ const LetterEditor = ({
         transition="opacity 160ms ease"
       >
         <Textarea
+          dir="auto"
           placeholder={t("letter.placeholder")}
           value={finalCorrespondence || t("letter.toast.noneAttached")}
           onChange={(event) => onLetterChange(event.target.value)}
           flex="1"
           minHeight="0"
           style={{
+            unicodeBidi: "plaintext",
             color: loading ? "var(--chakra-colors-folio-faint)" : "inherit",
             transition: "color 160ms ease-in-out",
             overflow: "auto !important",

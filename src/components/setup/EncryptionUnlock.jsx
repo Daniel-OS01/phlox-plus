@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Box, Button, Heading, HStack, VStack, Text, Input, Flex, Image, Alert } from "@chakra-ui/react";
 import { toaster } from "@/components/ui/toaster";
 import { LuEye, LuEyeOff } from "react-icons/lu";
+import { startUnlock } from "../../utils/localTimings";
 import { encryptionApi } from "../../utils/api/encryptionApi";
 import { resetApiConfig, isTauri } from "../../utils/helpers/apiConfig";
 import { isMacOS } from "../../utils/helpers/platform";
@@ -28,6 +29,7 @@ const EncryptionUnlock = ({ onComplete }) => {
       return;
     }
 
+    startUnlock();
     setIsSubmitting(true);
     try {
       // Unlock and get hex passphrase

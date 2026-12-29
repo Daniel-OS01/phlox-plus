@@ -1,5 +1,6 @@
 import { Box, VStack, useDisclosure, Spinner, Center } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
+import { timings } from "../utils/localTimings";
 import { useClipboard } from "../utils/hooks/useClipboard";
 import { toaster } from "@/components/ui/toaster";
 const toast = toaster.create;
@@ -130,6 +131,17 @@ const PatientDetails = ({
         pathname: location.pathname,
         summarySetIsCollapsed: summary.setIsCollapsed,
     });
+
+    const endEditor = useRef<() => void>(undefined);
+    useEffect(() => {
+        if (!searchFlow.showStartCard) endEditor.current = timings.start("editor_ready");
+    }, [location.key, searchFlow.showStartCard]);
+    useEffect(() => {
+        if (!patient || searchFlow.showStartCard ||
+            (!isNewPatient && location.pathname !== "/note/" + patient.id)) return;
+        const frame = requestAnimationFrame(() => endEditor.current?.());
+        return () => cancelAnimationFrame(frame);
+    }, [patient, isNewPatient, location.pathname, location.key, searchFlow.showStartCard]);
 
     const { currentTemplate, templates, selectTemplate } = usePatientTemplate({
         patient,

@@ -15,6 +15,7 @@ import { authApi } from "../utils/api/authApi";
 import { settingsHelpers } from "../utils/helpers/settingsHelpers";
 import { syncLanguage } from "../i18n";
 import { UI_LANGUAGES } from "../utils/i18n/languages";
+import { TimingSettings } from "../components/settings/TimingSettings";
 import UserSettingsPanel from "../components/settings/UserSettingsPanel";
 import AdminSettingsPanel from "../components/settings/AdminSettingsPanel";
 import { SPECIALTIES } from "../utils/constants";
@@ -473,6 +474,7 @@ const Settings = () => {
                 {t("page.settings.title")}
             </Text>
             <VStack gap="5" align="stretch">
+                <TimingSettings />
                 <UserSettingsPanel
                     isCollapsed={collapseStates.userSettings}
                     setIsCollapsed={() => toggleCollapse("userSettings")}

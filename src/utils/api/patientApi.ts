@@ -2,11 +2,13 @@
 import { toaster } from "@/components/ui/toaster";
 import { t } from "@/i18n";
 import { handleApiRequest, universalFetch } from "../helpers/apiHelpers";
+import { timings } from "../localTimings";
 import { buildApiUrl } from "../helpers/apiConfig";
 
 export const patientApi = {
   async savePatientData(saveRequest, toast, refreshSidebar) {
     try {
+      const committed = timings.start("durable_save");
       const url = await buildApiUrl("/api/note/save");
       const response = await universalFetch(url, {
         method: "POST",
@@ -22,6 +24,7 @@ export const patientApi = {
       }
 
       const data = await response.json();
+      if (data.id) committed();
 
       toaster.create({
         title: t("toast.success"),

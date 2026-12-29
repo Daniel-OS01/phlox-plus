@@ -199,9 +199,6 @@ async def save_patient_data(request: SavePatientRequest, background_tasks: Backg
                 refinement_data=request.adaptive_refinement,
             )
 
-        # Small delay for UI feedback - makes the save feel intentional
-        await asyncio.sleep(0.3)
-
         return receipt
     except RevisionConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

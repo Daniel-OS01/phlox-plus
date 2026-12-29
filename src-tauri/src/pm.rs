@@ -10,6 +10,19 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+/// A nonempty opt-in other than an explicit false value fails closed.
+pub fn offline_mode() -> bool {
+    !matches!(std::env::var("PHLOX_OFFLINE").as_deref(),
+        Err(std::env::VarError::NotPresent) | Ok("" | "0" | "false"))
+}
+
+fn require_inference_enabled() -> Result<(), String> {
+    if offline_mode() {
+        return Err("Inference is disabled in offline writing mode".into());
+    }
+    Ok(())
+}
+
 /// Fixed fallback ports for the sidecar services.
 pub const LLAMA_PORT: u16 = 8082;
 pub const WHISPER_PORT: u16 = 8081;
@@ -862,6 +875,7 @@ fn start_server() -> Result<ManagedProcess, String> {
     cmd.stdin(Stdio::piped());
     cmd.stdout(Stdio::piped());
     cmd.env("RATE_LIMIT_ENABLED", "true");
+    cmd.env("PHLOX_OFFLINE", if offline_mode() { "1" } else { "0" });
     // Tell Python which PID to watch so it self-terminates if we die
     cmd.env("PHLOX_PARENT_PID", std::process::id().to_string());
 
@@ -1061,6 +1075,7 @@ fn create_status_data(
 impl ProcessManagerState {
     /// Spawn llama.cpp with the loaded model. Returns `(pid, port)`.
     pub fn start_llama(&mut self, port: Option<u16>) -> Result<(u32, u16), String> {
+        require_inference_enabled()?;
         if self.llama.is_some() {
             return Err("Llama server is already running".to_string());
         }
@@ -1089,6 +1104,7 @@ impl ProcessManagerState {
 
     /// Spawn whisper.cpp with the loaded model. Returns `(pid, port)`.
     pub fn start_whisper(&mut self, port: Option<u16>) -> Result<(u32, u16), String> {
+        require_inference_enabled()?;
         if self.whisper.is_some() {
             return Err("Whisper server is already running".to_string());
         }
@@ -1116,6 +1132,7 @@ impl ProcessManagerState {
 
     /// Spawn llama.cpp in embedding mode. Returns `(pid, port)`.
     pub fn start_embedding(&mut self, port: Option<u16>) -> Result<(u32, u16), String> {
+        require_inference_enabled()?;
         if self.embedding.is_some() {
             return Err("Embedding server is already running".to_string());
         }
@@ -1214,6 +1231,9 @@ impl ProcessManagerState {
     /// companion sync host. Ok(false) when the feature is disabled or the
     /// binary is absent — never fatal.
     pub fn start_companion(&mut self) -> Result<bool, String> {
+        if offline_mode() {
+            return Ok(false);
+        }
         // The enabled flag lives in the server's encrypted config, so ask
         // the server live — a boot-time snapshot would go stale the moment
         // the clinician flips the toggle.

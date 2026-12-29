@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+
 import { isTauri, getRequestToken } from "./apiConfig";
 import { toaster } from "@/components/ui/toaster";
 import { t } from "@/i18n";
@@ -21,6 +23,22 @@ export const universalFetch = async (url, options = {}) => {
   };
 
   if (isTauri()) {
+    const port = await invoke("offline_server_port");
+    if (port !== null) {
+      const target = new URL(url);
+      if (!Number.isInteger(port) || !token ||
+          target.origin !== `http://localhost:${port}` ||
+          !target.pathname.startsWith("/api/") || target.username || target.password) {
+        throw new Error("Offline mode requires the managed desktop server");
+      }
+      target.hostname = "127.0.0.1";
+      const { fetch: localFetch } = await import("@tauri-apps/plugin-http");
+      return localFetch(target.href, {
+        ...mergedOptions,
+        maxRedirections: 0,
+        proxy: { all: { url: "http://127.0.0.1:1", noProxy: "127.0.0.1" } },
+      });
+    }
     const { fetch: tauriFetch } = await import("@tauri-apps/plugin-http");
     return tauriFetch(url, mergedOptions);
   } else {

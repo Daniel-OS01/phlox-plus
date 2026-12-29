@@ -3,6 +3,7 @@ import logging
 import httpx
 from fastapi import APIRouter
 
+from server.utils.offline import OFFLINE
 from server.utils.url_utils import build_openai_v1_url, build_whisper_v1_url
 
 router = APIRouter()
@@ -57,6 +58,9 @@ def _get_embedding_status_url(config: dict) -> str | None:
 @router.get("/status")
 async def get_server_status():
     """Check the status of LLM, Whisper, and embedding servers."""
+    if OFFLINE:
+        return {"llm": False, "whisper": False, "embedding": None, "offline": True}
+
     from server.database.config.manager import config_manager
 
     config = config_manager.get_config()

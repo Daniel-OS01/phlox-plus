@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Box, Button, Heading, VStack, Text, Flex, Image, HStack, Progress } from "@chakra-ui/react";
@@ -33,7 +34,12 @@ const SplashScreen = ({ onComplete }) => {
     let cancelled = false;
     const decide = async () => {
       if (isTauri()) {
-        setShowLlmStep(true);
+        try {
+          const port = await invoke("offline_server_port");
+          if (!cancelled) setShowLlmStep(port === null);
+        } catch {
+          console.warn("offline_status_unavailable");
+        }
         return;
       }
       try {

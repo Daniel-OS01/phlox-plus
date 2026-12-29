@@ -89,6 +89,22 @@ fn port_from_status(status: &StatusData, service: &str) -> String {
     }
 }
 
+/// An offline request must target a live, unlocked child, never a default port.
+#[tauri::command]
+pub fn offline_server_port(pm_state: tauri::State<PmState>) -> Result<Option<u16>, String> {
+    if !crate::pm::offline_mode() {
+        return Ok(None);
+    }
+    verified_port(&snapshot_status(&pm_state)).map(Some)
+}
+
+fn verified_port(status: &StatusData) -> Result<u16, String> {
+    status.server.as_ref()
+        .filter(|s| s.running && s.port != 0 && status.request_token.as_ref().is_some_and(|t| !t.is_empty()))
+        .map(|s| s.port)
+        .ok_or_else(|| "Offline server unavailable".to_string())
+}
+
 #[tauri::command]
 pub fn get_server_port(pm_state: tauri::State<PmState>) -> String {
     let status = snapshot_status(&pm_state);
@@ -614,6 +630,16 @@ mod tests {
     #[test]
     fn parse_apple_silicon_unknown_tier_falls_back_to_base() {
         assert_apple(parse_apple_silicon("Apple M3 Extreme"), 3, "Base");
+    }
+
+    #[test]
+    fn offline_target_requires_live_authenticated_child() {
+        let mut status = StatusData::default();
+        assert!(verified_port(&status).is_err());
+        status.server = Some(ServiceStatus { running: true, pid: 1234, port: 9102 });
+        assert!(verified_port(&status).is_err());
+        status.request_token = Some("synthetic".into());
+        assert_eq!(verified_port(&status).unwrap(), 9102);
     }
 
     #[test]

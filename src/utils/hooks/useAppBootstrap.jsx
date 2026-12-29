@@ -7,6 +7,7 @@ import SplashScreen from "../../components/common/SplashScreen";
 import EncryptionSetup from "../../components/setup/EncryptionSetup";
 import EncryptionUnlock from "../../components/setup/EncryptionUnlock";
 import ServerStartupLoader from "../../components/setup/ServerStartupLoader";
+import { serverReady } from "../localTimings";
 import { settingsApi } from "../api/settingsApi";
 import { isTauri } from "../../utils/helpers/apiConfig";
 import {
@@ -88,6 +89,7 @@ export const useAppBootstrap = () => {
     }, [phase]);
 
     const handleServerReady = () => {
+        serverReady();
         setPhase("settings");
         localModelApi.fetchEmbeddingStatus()
             .then((res) => setEmbeddingReady(Boolean(res?.downloaded)))

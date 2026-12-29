@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { timings } from "../localTimings";
 import { chatApi } from "../api/chatApi";
 import { formatPatientContext } from "../chat/messageUtils";
 
@@ -154,6 +155,8 @@ export const useChat = ({ mode = "patient" } = {}) => {
                     },
                 ]);
 
+                const firstToken = timings.start("first_token");
+                const completion = timings.start("completion");
                 // Stream the response
                 for await (const chunk of chatApi.streamMessage(
                     messagesForApi,
@@ -170,6 +173,7 @@ export const useChat = ({ mode = "patient" } = {}) => {
                     }
 
                     if (chunk.type === "chunk") {
+                        if (chunk.content) firstToken();
                         // Create a local copy of fullContent to use in the closure
                         const newContent = fullContent + chunk.content;
                         fullContent = newContent; // Update fullContent after creating the local copy
@@ -290,6 +294,7 @@ export const useChat = ({ mode = "patient" } = {}) => {
                         }
                     }
                 }
+                if (fullContent) completion();
             } catch (error) {
                 console.error("Error in chat:", error);
                 setMessages((prev) => [

@@ -1,94 +1,155 @@
-"""Database backup functionality for Phlox.
+"""Verified pre-upgrade archives. Only publish a completely recovered snapshot."""
 
-Provides automatic backup of the SQLite database before migrations run,
-with rotation to prevent disk space issues.
-"""
-
-import logging
-import shutil
-from datetime import datetime
+import argparse
+import hashlib
+import json
+import os
+import sqlite3
+import tempfile
+from contextlib import closing
+from getpass import getpass
 from pathlib import Path
+from uuid import uuid4
 
-from server._version import __version__
+import sqlcipher3
+from server.database.core.migrations.runner import SCHEMA_VERSION
 
-# Configuration
-MAX_BACKUPS = 3  # Keep last 3 backups
-BACKUP_SUBDIR = "backups"  # Subdirectory name within data directory
+_NAMES = {"phlox_database.sqlite", "test_phlox_database.sqlite"}
 
 
-def create_backup(db_path: str, db_dir: Path) -> str | None:
-    """
-    Create a backup of the database file before migrations.
+def _open(path: Path, key: str) -> sqlcipher3.Connection:
+    if not key:
+        raise ValueError("Backup requires a nonempty encryption key")
+    conn = sqlcipher3.connect(str(path))
+    conn.execute("PRAGMA key='" + key.replace("'", "''") + "'")
+    return conn
 
-    Args:
-        db_path: Full path to the database file
-        db_dir: Parent directory of the database (Path object)
 
-    Returns:
-        Path to backup file if successful, None if failed or no DB exists
-    """
-    # Skip if database doesn't exist yet (first run)
-    if not Path(db_path).exists():
-        logging.info("No existing database to backup (first run)")
+def _verify(conn: sqlcipher3.Connection | sqlite3.Connection) -> None:
+    if conn.execute("PRAGMA cipher_integrity_check").fetchone():
+        raise ValueError("Backup cipher integrity failure")
+    if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+        raise ValueError("Backup integrity failure")
+    if conn.execute("PRAGMA foreign_key_check").fetchone():
+        raise ValueError("Backup contains broken references")
+
+
+def _counts(conn: sqlcipher3.Connection) -> dict[str, int]:
+    tables = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    return {
+        name: conn.execute('SELECT count(*) FROM "' + name.replace('"', '""') + '"').fetchone()[0]
+        for (name,) in tables
+    }
+
+
+def _documents(path: Path) -> bytes | None:
+    if not path.exists():
         return None
-
-    try:
-        # Create backup directory
-        backup_dir = db_dir / BACKUP_SUBDIR
-        backup_dir.mkdir(parents=True, exist_ok=True)
-
-        # Generate backup filename with version and timestamp
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        db_name = Path(db_path).name
-        version = __version__
-        backup_name = f"{db_name}.v{version}.{timestamp}.bak"
-        backup_path = backup_dir / backup_name
-
-        # Copy the database and wal file (it's already encrypted)
-        shutil.copy2(db_path, backup_path)
-        for suffix in ("-wal", "-shm"):
-            sidecar = Path(f"{db_path}{suffix}")
-            if sidecar.exists():
-                shutil.copy2(sidecar, f"{backup_path}{suffix}")
-
-        logging.info(f"Database backup created: {backup_path}")
-
-        # Rotate old backups
-        _rotate_backups(backup_dir, db_name)
-
-        return str(backup_path)
-
-    except Exception as e:
-        # Log warning but don't block startup
-        logging.warning(f"Failed to create database backup: {e}")
-        return None
+    with (
+        closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as source,
+        closing(sqlite3.connect(":memory:")) as snapshot,
+    ):
+        source.backup(snapshot)
+        _verify_documents(snapshot)
+        return snapshot.serialize()
 
 
-def _rotate_backups(backup_dir: Path, db_name: str) -> None:
-    """
-    Remove old backups, keeping only the most recent MAX_BACKUPS.
+def _verify_documents(docs: sqlite3.Connection) -> None:
+    if docs.execute("SELECT 1 FROM sqlite_master WHERE sql LIKE '%USING vec0%'").fetchone():
+        # Only vector-enabled profiles require the optional extension.
+        import sqlite_vec
 
-    Args:
-        backup_dir: Directory containing backups
-        db_name: Original database filename to match backups
-    """
-    try:
-        # Find all backups for this database, sorted by modification time (newest first)
-        pattern = f"{db_name}.*.bak"
-        backups = sorted(
-            backup_dir.glob(pattern),
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
-        )
+        docs.enable_load_extension(True)
+        sqlite_vec.load(docs)
+        docs.enable_load_extension(False)
+    _verify(docs)
 
-        # Remove backups beyond our limit, plus their WAL sidecars.
-        for old_backup in backups[MAX_BACKUPS:]:
-            old_backup.unlink()
-            for suffix in ("-wal", "-shm"):
-                sidecar = Path(f"{old_backup}{suffix}")
-                if sidecar.exists():
-                    sidecar.unlink()
-            logging.info(f"Removed old backup: {old_backup}")
 
-    except Exception as e:
-        logging.warning(f"Failed to rotate backups: {e}")
+def _recover(archive: Path, folder: Path, key: str) -> bytes | None:
+    if not archive.is_file():
+        raise FileNotFoundError(archive)
+    with closing(_open(archive, key)) as source:
+        _verify(source)
+        name, counts, digest, documents = source.execute(
+            "SELECT filename, counts, digest, documents FROM phlox_recovery_v1"
+        ).fetchone()
+        if name not in _NAMES:
+            raise ValueError("Invalid database name")
+        with closing(_open(folder / name, key)) as target:
+            source.backup(target)
+            target.execute("DROP TABLE phlox_recovery_v1")
+            target.commit()
+        with closing(_open(folder / name, key)) as restored:
+            _verify(restored)
+            if _counts(restored) != json.loads(counts):
+                raise ValueError("Restored table counts differ")
+        actual = hashlib.sha256(documents).hexdigest() if documents is not None else None
+        if actual != digest:
+            raise ValueError("Restored documents differ")
+        return documents
+
+
+def restore_backup(archive: Path, destination: Path, key: str) -> None:
+    """Unlock into a new sibling directory. Never overwrite an existing profile."""
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(destination)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as work:
+        staged = Path(work) / "profile"
+        staged.mkdir(mode=0o700)
+        documents = _recover(archive, staged, key)
+        if documents is not None:
+            path = staged / "documents.sqlite"
+            path.write_bytes(documents)
+            with closing(sqlite3.connect(path)) as docs:
+                _verify_documents(docs)
+        staged.rename(destination)
+
+
+def verify_before_upgrade(conn: sqlcipher3.Connection, path: Path, key: str) -> None:
+    """Raise before any migration if an existing profile cannot be recovered."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+        return
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='schema_version'").fetchone():
+        version = conn.execute("SELECT max(version) FROM schema_version").fetchone()[0]
+        if (version or 0) >= SCHEMA_VERSION:
+            return
+    directory = path.parent / "pre-upgrade"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory) as work:
+        archive = Path(work) / "snapshot"
+        documents = _documents(path.parent.resolve() / "documents.sqlite")
+        digest = hashlib.sha256(documents).hexdigest() if documents is not None else None
+        with closing(_open(archive, key)) as target:
+            conn.backup(target)
+            target.execute("PRAGMA journal_mode=DELETE")
+            target.execute(
+                "CREATE TABLE phlox_recovery_v1(filename TEXT, counts TEXT, digest TEXT, documents BLOB)"
+            )
+            target.execute(
+                "INSERT INTO phlox_recovery_v1 VALUES(?,?,?,?)",
+                (path.name, json.dumps(_counts(conn)), digest, documents),
+            )
+            target.commit()
+        with archive.open("r+b") as handle:
+            os.fsync(handle.fileno())
+        # Verify exact attachment bytes without writing a plaintext copy at startup.
+        if _recover(archive, Path(work), key) != documents:
+            raise ValueError("Attachment snapshot mismatch")
+        archive.rename(directory / f"{path.name}.{uuid4().hex}.bak")
+
+
+def main() -> None:
+    """Prompt locally for credentials, keeping them out of shell history."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--profile", choices=("desktop", "server"), required=True)
+    args = parser.parse_args()
+    key = getpass("Original passphrase: ")
+    restore_backup(
+        args.archive, args.destination, key.encode().hex() if args.profile == "desktop" else key
+    )
+
+
+if __name__ == "__main__":
+    main()

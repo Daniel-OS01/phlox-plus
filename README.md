@@ -94,6 +94,28 @@ The Docker image does not have any inference or transcription capability built-i
 
 Note quality benefits from speaker diarization. When **Streaming capture** is enabled in Settings → Policy: Phlox will transcribe sessions utterance-by-utterance while you record and adds its own built-in speaker labels, so a plain (non-diarizing) Whisper endpoint is enough.
 
+## Recovery before a database upgrade
+
+Before migrating an existing database, startup verifies an encrypted snapshot
+in the profile's `pre-upgrade` directory. If verification fails, keep the
+original profile intact, check available disk space and retry. Copy the
+verified `.bak` to secure storage separately. These archives are retained
+across restarts. Keep regular backups too.
+
+To recover using the project Python environment, run from the repository root
+with a **new** destination in a protected directory on an encrypted volume.
+
+```sh
+python -m server.database.core.backup archive.bak recovered --profile desktop
+```
+
+Use `--profile server` for a server encryption key. Enter the original
+passphrase at the prompt. The recovered main database remains encrypted.
+The separate documents database uses the application's ordinary plaintext
+SQLite format after explicit restore. Allow memory for the documents database
+and space for both the archive and a test restore. Verify the new profile
+before switching over. Older raw copies lack the recovery manifest.
+
 ## Architecture
 
 Ambient scribing is a relatively simple task for LLMs. In particular, large frontier models are very adept at one-shotting a decent note given a transcript and a style example. Smaller models capable of running on consumer hardware are able to summarise medical consultations reasonably well; however, they often struggle with replicating specific note styles.

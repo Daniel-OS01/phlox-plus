@@ -1,4 +1,3 @@
-// Modal component to display disclaimer on first visit to landing page per session.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -16,26 +15,37 @@ import {
 } from "@chakra-ui/react";
 import { LuTriangleAlert } from "react-icons/lu";
 
-const DisclaimerModal = ({ isOpen, onClose }) => {
+const DisclaimerModal = ({ profile }) => {
     const { t } = useTranslation();
+    const storageKey = profile ? `phlox.notice.accepted.${profile}` : null;
     const [agreed, setAgreed] = useState(false);
+    const [accepted, setAccepted] = useState(() => {
+        try {
+            return storageKey && localStorage.getItem(storageKey) === "true";
+        } catch {
+            console.warn("notice_read_failed");
+            return false;
+        }
+    });
 
     const handleContinue = () => {
-        if (!agreed) return;
-        onClose();
+        if (agreed !== true) return;
+        try {
+            if (storageKey) localStorage.setItem(storageKey, "true");
+        } catch {
+            console.warn("notice_write_failed");
+        }
+        setAccepted(true);
     };
+
+    if (accepted) return null;
 
     return (
         <Dialog.Root
-            open={isOpen}
+            open
             size='lg'
             closeOnInteractOutside={false}
             closeOnEscape={false}
-            onOpenChange={e => {
-                if (!e.open) {
-                    onClose();
-                }
-            }}
         >
             <Portal>
 

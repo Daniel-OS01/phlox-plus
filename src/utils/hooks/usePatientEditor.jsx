@@ -54,10 +54,6 @@ const buildAdaptiveRefinementData = (
                     initial_content: normalizedInitial,
                     modified_content: normalizedCurrent,
                 };
-                console.log(`Detected change in field '${fieldKey}':`, {
-                    initial: normalizedInitial.substring(0, 100),
-                    modified: normalizedCurrent.substring(0, 100),
-                });
             }
         }
     });
@@ -77,6 +73,9 @@ export const usePatientEditor = (initialPatient = null) => {
         toast,
         initialContent = null,
     ) => {
+        const hasSource = Boolean(patient?.raw_transcription?.trim());
+        const manual = hasSource && patient.transcription_duration == null &&
+            patient.process_duration == null;
         const missingFields = [];
 
         if (!patient?.first_name) missingFields.push(t("patient.field.firstName"));
@@ -84,7 +83,7 @@ export const usePatientEditor = (initialPatient = null) => {
         if (!patient?.dob) missingFields.push(t("patient.field.dob"));
         if (!patient?.ur_number) missingFields.push(t("patient.field.urNumber"));
 
-        if (missingFields.length > 0) {
+        if (missingFields.length > 0 && !manual) {
             toaster.create({
                 title: t("patient.toast.missingFields"),
                 description: t("patient.toast.missingFieldsDescription", {
@@ -97,15 +96,17 @@ export const usePatientEditor = (initialPatient = null) => {
         }
 
         try {
-            if (!currentTemplate) {
+            if (!currentTemplate && !manual) {
                 throw new Error("No template selected");
             }
 
             const patientToSave = {
                 ...patient,
-                template_key: currentTemplate.template_key,
+                name: patient.name ?? "",
+                ur_number: patient.ur_number?.trim() || null,
+                template_key: currentTemplate?.template_key ?? patient.template_key,
                 encounter_date: selectedDate,
-                template_data: filterTemplateData(
+                template_data: manual ? patient.template_data ?? {} : filterTemplateData(
                     patient.template_data,
                     currentTemplate,
                 ),
@@ -113,8 +114,7 @@ export const usePatientEditor = (initialPatient = null) => {
 
             // Prepare adaptive refinement data if initial content is provided
             let adaptiveRefinement = null;
-            if (initialContent && patient.template_data) {
-                console.error("Performing adaptive refinement");
+            if (!manual && initialContent && patient.template_data) {
                 adaptiveRefinement = buildAdaptiveRefinementData(
                     initialContent,
                     patient.template_data,
@@ -125,16 +125,12 @@ export const usePatientEditor = (initialPatient = null) => {
             // Create the save request payload
             const saveRequest = {
                 patientData: patientToSave,
+                ...(manual && { save_mode: "manual" }),
                 ...(adaptiveRefinement &&
                     Object.keys(adaptiveRefinement).length > 0 && {
                         adaptive_refinement: adaptiveRefinement,
                     }),
             };
-
-            console.log(
-                "Saving patient with adaptive refinement:",
-                saveRequest,
-            );
 
             const response = await patientApi.savePatientData(
                 saveRequest,

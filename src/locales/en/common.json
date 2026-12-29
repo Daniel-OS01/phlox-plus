@@ -553,6 +553,25 @@
         }
     },
     "patient": {
+        "replaceContent": "Replace existing content?",
+        "replaceContentBody": "The new result would replace existing source text or note fields.",
+        "replaceConfirm": "Replace",
+        "startText": "Start with text",
+        "typeOrPaste": "Type or paste a transcript",
+        "sourceEditor": {
+            "heading": "Source text",
+            "add": "Add source text",
+            "edit": "Edit source text",
+            "regionLabel": "Encounter source text",
+            "inputLabel": "Manual encounter source text",
+            "emptyStatus": "No source text yet",
+            "placeholder": "Type or paste source text…",
+            "hint": "Apply keeps your note fields unchanged. Save the encounter to keep your changes.",
+            "apply": "Apply",
+            "replaceTitle": "Replace source text?",
+            "replaceBody": "Replacing the source clears linked citations and timing information. Your note fields stay unchanged.",
+            "replaceConfirm": "Replace source text"
+        },
         "address": "Address",
         "back": "Back",
         "chooseSubtitle": "Find an existing patient to start a new visit, or create a new patient record.",
@@ -1431,6 +1450,10 @@
         }
     },
     "bootstrap": {
+        "statusFailed": "Could not check the encrypted database.",
+        "retry": "Retry",
+        "incomplete": "Setup is incomplete or settings are missing.",
+        "resume": "Resume setup",
         "toast": {
             "serverError": "Server Error",
             "serverStartFailed": "Failed to start the server"

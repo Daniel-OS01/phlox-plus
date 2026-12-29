@@ -190,7 +190,12 @@ const PatientDetails = ({
         initialTranscriptionContent,
     });
 
-    const { handleTranscriptionComplete } = useTranscriptionApply({
+    const {
+        handleTranscriptionComplete,
+        replacementPending,
+        cancelReplacement,
+        confirmReplacement,
+    } = useTranscriptionApply({
         patient,
         setPatient,
         hasTranscriptionOccurred,
@@ -338,7 +343,7 @@ const PatientDetails = ({
                     navigate(`/note/${savedPatient.id}`);
                 }
             } else {
-                await savePatient(
+                const saved = await savePatient(
                     refreshSidebar,
                     selectedDate,
                     toast,
@@ -346,6 +351,7 @@ const PatientDetails = ({
                         ? initialTranscriptionContent
                         : null,
                 );
+                if (!saved?.id) return;
                 setIsSummaryModified(false);
                 resetTranscription();
             }
@@ -438,6 +444,7 @@ const PatientDetails = ({
             <NewNoteStartCard
                 onFind={searchFlow.handleSearch}
                 onConfirmCandidate={handleConfirmCandidate}
+                onStartText={searchFlow.dismissStartCard}
                 onNewPatient={() => {
                     searchFlow.dismissStartCard();
                     onOpenDemographics();
@@ -544,6 +551,14 @@ const PatientDetails = ({
                     onReasoningGenerated={handleReasoningGenerated}
                 />
             </VStack>
+            <ConfirmDialog
+                isOpen={replacementPending}
+                onClose={cancelReplacement}
+                onConfirm={confirmReplacement}
+                title={t("patient.replaceContent")}
+                body={t("patient.replaceContentBody")}
+                confirmLabel={t("patient.replaceConfirm")}
+            />
             {/* Unsaved-work confirmation for the in-page patient switch */}
             <ConfirmDialog
                 isOpen={leaveModal.open}

@@ -11,7 +11,7 @@ import {
     Text,
     VStack,
 } from "@chakra-ui/react";
-import { LuArrowLeft, LuSearch, LuUserPlus } from "react-icons/lu";
+import { LuArrowLeft, LuFileText, LuSearch, LuUserPlus } from "react-icons/lu";
 import { toaster } from "@/components/ui/toaster";
 import { DEFAULT_TOAST_CONFIG } from "../../utils/constants";
 import { formatDate } from "../../utils/helpers/formatHelpers";
@@ -133,7 +133,7 @@ export const CandidateRow = ({
     );
 };
 
-const NewNoteStartCard = ({ onFind, onNewPatient, onConfirmCandidate, isSearchLoading }) => {
+const NewNoteStartCard = ({ onFind, onNewPatient, onStartText, onConfirmCandidate, isSearchLoading }) => {
     const { t } = useTranslation();
     const [view, setView] = useState("choose"); // "choose" | "search" | "results"
     const [query, setQuery] = useState("");
@@ -218,6 +218,12 @@ const NewNoteStartCard = ({ onFind, onNewPatient, onConfirmCandidate, isSearchLo
                 <Box key={view} className="anim-fade-slide-up">
                     {view === "choose" ? (
                         <Flex gap={3}>
+                            <PathHalf
+                                icon={LuFileText}
+                                title={t("patient.startText", "Start with text")}
+                                subtitle={t("patient.typeOrPaste", "Type or paste a transcript")}
+                                onClick={onStartText}
+                            />
                             <PathHalf
                                 icon={LuUserPlus}
                                 title={t("patient.newPatient")}

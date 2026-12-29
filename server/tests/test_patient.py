@@ -10,6 +10,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from server.api.patient import router as patient_router
+from server.database.core import connection
+from server.database.core.connection import PatientDatabase
 
 # Create a minimal FastAPI app with the patient router.
 app = FastAPI()
@@ -286,3 +288,37 @@ def test_ground_note_returns_envelope(monkeypatch):
     assert body["fields"]["pmh"][0]["verdict"] == "conflict"
     assert calls["include_persistent"] is True
     assert calls["transcript"] == "a\nb\nc"
+
+
+def test_manual_source_round_trip_without_inference(monkeypatch, tmp_path):
+    source = "בדיקה 12.\nSecond line!"
+    payload = {
+        "save_mode": "manual",
+        "patientData": {
+            "name": "",
+            "encounter_date": "2026-01-01",
+            "raw_transcription": source,
+            "template_data": {},
+        },
+    }
+    summarize = AsyncMock()
+    refine = AsyncMock()
+    monkeypatch.setattr("server.api.patient.process_encounter_summarization", summarize)
+    monkeypatch.setattr("server.api.patient.process_adaptive_refinement", refine)
+    with PatientDatabase(db_dir=tmp_path) as db:
+        monkeypatch.setattr(connection, "_db_instance", db)
+        response = client.post("/api/note/save", json=payload)
+        assert response.status_code == 200
+        note_id = response.json()["id"]
+    with PatientDatabase(db_dir=tmp_path) as reopened:
+        monkeypatch.setattr(connection, "_db_instance", reopened)
+        saved = client.get(f"/api/note/id/{note_id}").json()
+        assert saved["raw_transcription"] == source
+        assert saved["template_data"] == {}
+        payload["patientData"].update(id=note_id, raw_transcription=source + " 2")
+        assert client.post("/api/note/save", json=payload).status_code == 200
+        edited = client.get(f"/api/note/id/{note_id}").json()
+        assert edited["raw_transcription"] == source + " 2"
+        assert edited["template_data"] == {}
+    summarize.assert_not_awaited()
+    refine.assert_not_awaited()

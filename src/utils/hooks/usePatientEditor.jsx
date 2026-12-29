@@ -61,7 +61,7 @@ const buildAdaptiveRefinementData = (
     return refinementData;
 };
 
-export const usePatientEditor = (initialPatient = null) => {
+export const usePatientEditor = (initialPatient = null, draftRef = null) => {
     const { t } = useTranslation();
     const [patient, setPatient] = useState(initialPatient);
     const navigate = useNavigate();
@@ -134,12 +134,14 @@ export const usePatientEditor = (initialPatient = null) => {
                     }),
             };
 
+            const draft = draftRef?.current;
             const response = await patientApi.savePatientData(
                 saveRequest,
                 toast,
                 refreshSidebar,
             );
 
+            if (response?.id) await draft?.clearSaved();
             if (response?.revision_id && patient.id) {
                 setPatient((prev) => prev?.id === patient.id ? {
                     ...prev, revision_id: response.revision_id,

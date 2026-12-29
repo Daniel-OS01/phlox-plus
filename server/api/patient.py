@@ -7,6 +7,7 @@ from fastapi.exceptions import HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from server.api.drafts import router as draft_router
 from server.database.repositories.analysis import generate_previous_visit_summary
 from server.database.repositories.encounter import (
     RevisionConflict,
@@ -55,6 +56,7 @@ from server.utils.current_user import restrict_admin_scope
 from server.utils.offline import OFFLINE
 
 router = APIRouter()
+router.include_router(draft_router)
 
 
 class GroundNoteRequest(BaseModel):

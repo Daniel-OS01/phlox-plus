@@ -354,6 +354,11 @@ export async function installApiMocks(
             ]);
         }
 
+        if (method === "POST" && path.startsWith("/api/note/draft/")) {
+            return jsonResponse(route, path.endsWith("/write")
+                ? { version: "fixture", saved_at: "2026-01-01T00:00:00Z" } : null);
+        }
+
         if (method === "POST" && path === "/api/note/save") {
             return jsonResponse(route, { id: seedPatient.id });
         }

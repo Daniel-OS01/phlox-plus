@@ -13,6 +13,7 @@ from server.database.core.migrations import (
     v10_users,
     v11_note_citations,
     v12_revisions,
+    v13_drafts,
 )
 from server.database.core.migrations.runner import run_migrations
 
@@ -29,6 +30,7 @@ MIGRATIONS = {
     10: v10_users.migrate,
     11: v11_note_citations.migrate,
     12: v12_revisions.migrate,
+    13: v13_drafts.migrate,
 }
 
 __all__ = ["run_migrations", "MIGRATIONS"]

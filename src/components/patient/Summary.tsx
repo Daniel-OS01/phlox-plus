@@ -27,6 +27,9 @@ import { isFullyUnverified, matchCitationsToLines } from "../../utils/patient/ci
 import type { Patient } from "../../utils/patient/types";
 
 interface SummaryProps {
+  sourcePending?: boolean;
+  onSourceApplied?: () => void;
+  onSourceDraft?: (text: string | undefined) => void;
   isSummaryCollapsed: boolean;
   patient: Patient;
   setPatient: Dispatch<SetStateAction<Patient | null>>;
@@ -59,6 +62,9 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
   (
     {
       isSummaryCollapsed,
+      onSourceDraft,
+      onSourceApplied,
+      sourcePending,
       patient,
       setPatient,
       handleGenerateLetterClick,
@@ -163,6 +169,7 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
     };
 
     const handleApplyManualSource = (nextRawTranscription: string | null) => {
+      onSourceApplied?.();
       setPatient((prev) => {
         if (!prev) return prev;
         return {
@@ -399,6 +406,7 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
               <SourceEditor
                 key={encounterKey}
                 rawTranscription={patient.raw_transcription}
+                onDraft={onSourceDraft}
                 onApply={handleApplyManualSource}
               />
               <Box className="note-fields-container">
@@ -478,6 +486,7 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
                   >
                     <Box>
                       <SecondaryButton
+                        disabled={sourcePending}
                         onClick={handleSavePatientData}
                         loading={saveLoading}
                         loadingText={t("patient.saving")}
@@ -499,7 +508,7 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
                         loadingText={t("patient.wrapping")}
                         ml="2"
                         leftIcon={wrapUpLoading ? null : <LuCheckCheck strokeWidth={1.6} />}
-                        disabled={saveLoading}
+                        disabled={saveLoading || sourcePending}
                       >
                         {wrapUpLoading ? t("patient.wrappingOngoing") : t("patient.wrapUp")}
                       </PrimaryButton>

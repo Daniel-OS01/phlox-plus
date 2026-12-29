@@ -17,7 +17,7 @@ _READS = re.compile(
     r"|dashboard/(?:todos|health))"
 )
 _WRITES = re.compile(
-    r"/api/(?:config/user(?:/mark_splash_complete)?|templates/default/[\w.-]+|note/save)"
+    r"/api/(?:config/user(?:/mark_splash_complete)?|templates/default/[\w.-]+|note/save|note/draft/(?:read|write|delete))"
 )
 
 

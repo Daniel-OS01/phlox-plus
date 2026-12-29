@@ -11,6 +11,7 @@ import type {
     SetStateAction,
 } from "react";
 import { useNavigate, useLocation } from "react-router";
+import { DraftRecovery, type DraftHandle } from "../components/patient/DraftRecovery";
 import { RevisionDiff } from "../components/patient/RevisionDiff";
 import { RevisionHistory } from "../components/patient/RevisionHistory";
 import PatientInfoBar from "../components/patient/PatientInfoBar";
@@ -107,6 +108,8 @@ const PatientDetails = ({
 
     const [hasViewedPreviousVisit, setHasViewedPreviousVisit] = useState(false);
 
+    const draftRef = useRef<DraftHandle>(null);
+    const [sourceBuffer, setSourceBuffer] = useState<{ key: string; text: string }>();
     // Custom hooks
     const {
         patient,
@@ -114,7 +117,9 @@ const PatientDetails = ({
         savePatient,
         savePatientCore,
         loadCandidate,
-    } = usePatientEditor(initialPatient);
+    } = usePatientEditor(initialPatient, draftRef);
+    const draftKey = patient?.id ? "note-" + patient.id : "new-" + (patient?.ur_number ?? "");
+    const buffered = sourceBuffer?.key === draftKey ? sourceBuffer.text : undefined;
 
     const summary = useCollapse(false);
 
@@ -476,7 +481,23 @@ const PatientDetails = ({
                         setIsSummaryModified(true);
                     }} />}
 
+                <DraftRecovery key={draftKey} ref={draftRef}
+                    dirty={isSummaryModified || buffered !== undefined}
+                    patient={buffered === undefined ? patient : { ...patient, raw_transcription: buffered }}
+                    onRebase={(revision_id) => setPatient({ ...patient, revision_id })}
+                    onRecover={(draft) => {
+                        setSourceBuffer(undefined);
+                        setPatient({ ...patient, ...draft, note_citations: null,
+                            transcription_duration: null, process_duration: null });
+                        setIsSummaryModified(true);
+                    }} />
                 <Summary
+                    sourcePending={buffered !== undefined}
+                    onSourceApplied={() => setSourceBuffer(undefined)}
+                    onSourceDraft={(text) => {
+                        if (text === undefined && !isSummaryModified) void draftRef.current?.clearSaved();
+                        setSourceBuffer(text === undefined ? undefined : { key: draftKey, text });
+                    }}
                     ref={summaryRef}
                     isSummaryCollapsed={summary.isCollapsed}
                     patient={patient}

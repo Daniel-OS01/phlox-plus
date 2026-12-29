@@ -7,13 +7,14 @@ import ConfirmDialog from "../common/ConfirmDialog";
 
 export interface SourceEditorProps {
   rawTranscription: string | null | undefined;
+  onDraft?: (text: string | undefined) => void;
   onApply: (nextRawTranscription: string | null) => void;
 }
 
 const normalizeSourceText = (value: string | null | undefined): string | null =>
   value != null && value.trim().length > 0 ? value : null;
 
-const SourceEditor = ({ rawTranscription, onApply }: SourceEditorProps) => {
+const SourceEditor = ({ rawTranscription, onApply, onDraft }: SourceEditorProps) => {
   const { t } = useTranslation();
   const editorId = useId();
   const textareaId = useId();
@@ -36,6 +37,7 @@ const SourceEditor = ({ rawTranscription, onApply }: SourceEditorProps) => {
   };
 
   const handleCancel = () => {
+    onDraft?.(undefined);
     setDraft(currentText);
     setIsConfirmOpen(false);
     setIsEditing(false);
@@ -129,7 +131,7 @@ const SourceEditor = ({ rawTranscription, onApply }: SourceEditorProps) => {
               id={textareaId}
               dir="auto"
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => { setDraft(e.target.value); onDraft?.(e.target.value); }}
               placeholder={t("patient.sourceEditor.placeholder")}
               rows={5}
               size="sm"

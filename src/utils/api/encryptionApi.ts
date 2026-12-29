@@ -10,55 +10,23 @@ export const encryptionApi = {
   /**
    * Check if encryption has been set up (database file exists)
    */
-  hasSetup: async () => {
-    try {
-      return await invoke("has_encryption_setup");
-    } catch (error) {
-      console.error("Error checking encryption setup:", error);
-      return false;
-    }
-  },
+  hasSetup: () => invoke<boolean>("has_encryption_setup"),
 
   /**
    * Check if database file exists
    */
-  hasDatabase: async () => {
-    try {
-      return await invoke("has_database");
-    } catch (error) {
-      console.error("Error checking database:", error);
-      return false;
-    }
-  },
+  hasDatabase: () => invoke<boolean>("has_database"),
 
   /**
    * Check if passphrase is cached in keychain
    * Always returns false since we don't use keychain caching (PHI requirement)
    */
-  hasKeychain: async () => {
-    try {
-      return await invoke("has_keychain_entry");
-    } catch (error) {
-      console.error("Error checking keychain:", error);
-      return false;
-    }
-  },
+  hasKeychain: () => invoke<boolean>("has_keychain_entry"),
 
   /**
    * Get complete encryption status
    */
-  getStatus: async () => {
-    try {
-      return await invoke("get_encryption_status");
-    } catch (error) {
-      console.error("Error getting encryption status:", error);
-      return {
-        has_setup: false,
-        has_database: false,
-        has_keychain: false,
-      };
-    }
-  },
+  getStatus: () => invoke("get_encryption_status"),
 
   /**
    * Set up encryption with a new passphrase

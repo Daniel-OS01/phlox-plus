@@ -65,39 +65,29 @@ const EncryptionSetup = ({ onComplete }) => {
       const hexPassphrase = await encryptionApi.setup(passphrase);
 
       // Start the server (in warm mode) and then send the passphrase
+      await invoke("start_server_command");
+      await invoke("send_passphrase_command", { passphraseHex: hexPassphrase });
+      // Reset cached port so we get the new server port
+      resetApiConfig();
+
+      // Start llama and whisper services after server is up
+      // They will use the ports allocated by the Python server
       try {
-        await invoke("start_server_command");
-        await invoke("send_passphrase_command", { passphraseHex: hexPassphrase });
-        // Reset cached port so we get the new server port
-        resetApiConfig();
+        await invoke("start_llama_service");
+      } catch (llamaError) {
+        console.warn("Llama service did not start (no model downloaded yet):", llamaError);
+      }
 
-        // Start llama and whisper services after server is up
-        // They will use the ports allocated by the Python server
-        try {
-          await invoke("start_llama_service");
-        } catch (llamaError) {
-          console.warn("Llama service did not start (no model downloaded yet):", llamaError);
-        }
+      try {
+        await invoke("start_whisper_service");
+      } catch (whisperError) {
+        console.warn("Whisper service did not start (no model downloaded yet):", whisperError);
+      }
 
-        try {
-          await invoke("start_whisper_service");
-        } catch (whisperError) {
-          console.warn("Whisper service did not start (no model downloaded yet):", whisperError);
-        }
-
-        try {
-          await invoke("start_embedding_service");
-        } catch (embeddingError) {
-          console.warn("Embedding service did not start (no model downloaded yet):", embeddingError);
-        }
-      } catch (serverError) {
-        console.error("Server start failed:", serverError);
-        toaster.create({
-          title: t("encryption.serverWarning"),
-          description: serverError.toString(),
-          type: "warning",
-          duration: 5000,
-        });
+      try {
+        await invoke("start_embedding_service");
+      } catch (embeddingError) {
+        console.warn("Embedding service did not start (no model downloaded yet):", embeddingError);
       }
 
       toaster.create({

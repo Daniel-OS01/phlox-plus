@@ -34,14 +34,7 @@ const EncryptionUnlock = ({ onComplete }) => {
       const hexPassphrase = await encryptionApi.unlock(passphrase);
 
       // Ensure the server is warmed up / still alive before sending; pm is idempotent
-      try {
-        await invoke("start_server_command");
-      } catch (warmError) {
-        console.warn(
-          "start_server_command failed (will surface via send_passphrase):",
-          warmError,
-        );
-      }
+      await invoke("start_server_command");
 
       // Send passphrase to the waiting server
       await invoke("send_passphrase_command", { passphraseHex: hexPassphrase });

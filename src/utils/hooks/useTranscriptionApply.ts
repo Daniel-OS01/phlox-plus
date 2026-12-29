@@ -53,6 +53,7 @@ export const useTranscriptionApply = ({
                 template_data: (_value) => {
                     setPatient((prev) => ({
                         ...prev,
+                        ...(data.reprocessed && { revision_origin: "generated" as const, restored_from: undefined }),
                         template_data: {
                             ...prev.template_data,
                             ...data.fields,
@@ -96,7 +97,7 @@ export const useTranscriptionApply = ({
         const replacesFields = Object.entries(data.fields ?? {}).some(([key, value]) =>
             patient?.template_data?.[key] && patient.template_data[key] !== value,
         );
-        if (patient && !data.isRestoration && (replacesSource || replacesFields)) {
+        if (patient && !data.isRestoration && (data.reprocessed || replacesSource || replacesFields)) {
             setLoading(false);
             setPending({ encounter: patient, data, resize });
             return;
@@ -106,6 +107,10 @@ export const useTranscriptionApply = ({
 
     return {
         handleTranscriptionComplete,
+        proposal: pending && pending.encounter === patient ? {
+            raw_transcription: pending.data.rawTranscription ?? patient.raw_transcription,
+            template_data: { ...patient.template_data, ...pending.data.fields },
+        } : null,
         replacementPending: pending !== null && pending.encounter === patient,
         cancelReplacement: () => setPending(null),
         confirmReplacement: () => {

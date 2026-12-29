@@ -22,3 +22,18 @@ it("leaves existing source and fields untouched until replacement is accepted", 
         ...patient, template_data: { title: "Updated" },
     });
 });
+
+it("requires review even when reprocessing only adds a field", () => {
+    const patient = { raw_transcription: "Source", template_data: {} };
+    const setPatient = vi.fn();
+    const { result } = renderHook(() => useTranscriptionApply({
+        patient, setPatient, hasTranscriptionOccurred: false, captureTranscription: vi.fn(),
+        setIsSummaryModified: vi.fn(), setLoading: vi.fn(), setIsSummaryCollapsed: vi.fn(),
+        summaryRef: { current: null },
+    }));
+    act(() => result.current.handleTranscriptionComplete({fields: {title: "Proposed"}, reprocessed: true}, true));
+    expect(result.current.replacementPending).toBe(true);
+    expect(result.current.proposal.template_data.title).toBe("Proposed");
+    act(() => result.current.cancelReplacement());
+    expect(setPatient).not.toHaveBeenCalled();
+});

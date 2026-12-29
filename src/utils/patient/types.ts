@@ -49,6 +49,9 @@ export interface ReasoningOutput {
 
 export interface Patient {
     id: number | null;
+    revision_id?: number;
+    revision_origin?: "generated" | "manual" | "restored";
+    restored_from?: number;
     name: string;
     first_name?: string;
     last_name?: string;
@@ -78,5 +81,6 @@ export interface TranscriptionResult {
     transcriptionDuration?: number;
     processDuration?: number;
     isRestoration?: boolean;
+    reprocessed?: boolean;
     [key: string]: unknown;
 }

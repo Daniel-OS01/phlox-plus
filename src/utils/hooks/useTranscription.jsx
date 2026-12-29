@@ -99,7 +99,7 @@ export const useTranscription = (onTranscriptionComplete, setLoading) => {
                 await transcriptionApi.reprocessTranscription(formData);
 
             if (onTranscriptionComplete) {
-                onTranscriptionComplete(data, true);
+                onTranscriptionComplete({ ...data, reprocessed: true }, true);
             }
 
             return data;

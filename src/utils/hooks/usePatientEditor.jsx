@@ -74,8 +74,9 @@ export const usePatientEditor = (initialPatient = null) => {
         initialContent = null,
     ) => {
         const hasSource = Boolean(patient?.raw_transcription?.trim());
-        const manual = hasSource && patient.transcription_duration == null &&
-            patient.process_duration == null;
+        const manual = patient?.revision_origin === "restored" || (hasSource &&
+            (patient.transcription_duration == null && patient.process_duration == null ||
+             patient.revision_origin === "generated" && !patient.ur_number));
         const missingFields = [];
 
         if (!patient?.first_name) missingFields.push(t("patient.field.firstName"));
@@ -104,7 +105,8 @@ export const usePatientEditor = (initialPatient = null) => {
                 ...patient,
                 name: patient.name ?? "",
                 ur_number: patient.ur_number?.trim() || null,
-                template_key: currentTemplate?.template_key ?? patient.template_key,
+                template_key: patient.revision_origin === "restored"
+                    ? patient.template_key : currentTemplate?.template_key ?? patient.template_key,
                 encounter_date: selectedDate,
                 template_data: manual ? patient.template_data ?? {} : filterTemplateData(
                     patient.template_data,
@@ -138,6 +140,12 @@ export const usePatientEditor = (initialPatient = null) => {
                 refreshSidebar,
             );
 
+            if (response?.revision_id && patient.id) {
+                setPatient((prev) => prev?.id === patient.id ? {
+                    ...prev, revision_id: response.revision_id,
+                    revision_origin: "manual", restored_from: undefined,
+                } : prev);
+            }
             return response;
         } catch (error) {
             console.error("Error saving patient:", error);

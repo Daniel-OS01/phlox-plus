@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import sqlcipher3
@@ -18,14 +19,16 @@ MARKER = b"synthetic-attachment-8753"
 
 
 def previous_profile(root: Path) -> Path:
-    with PatientDatabase(KEY, root) as db:
+    with (
+        patch("server.database.core.migrations.runner.SCHEMA_VERSION", 10),
+        PatientDatabase(KEY, root) as db,
+    ):
         db.db.executescript("""
         CREATE TABLE example(id INTEGER PRIMARY KEY);
         CREATE TABLE linked(parent INTEGER REFERENCES example(id));
         INSERT INTO example VALUES(14);
         INSERT INTO linked VALUES(14);
-        ALTER TABLE encounters DROP COLUMN note_citations;
-        UPDATE schema_version SET version=10;
+
         """)
         path = Path(db.db_path)
     with closing(sqlite3.connect(root / "documents.sqlite")) as docs:

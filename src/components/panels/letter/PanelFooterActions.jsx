@@ -6,6 +6,7 @@ import { LuSave } from "react-icons/lu";
 
 const PanelFooterActions = ({
     handleGenerateLetter,
+    empty,
     handleCopy,
     handleSave,
     recentlyCopied,
@@ -51,7 +52,7 @@ const PanelFooterActions = ({
                     onClick={handleCopy}
                     variant={recentlyCopied ? "folioSuccess" : "folioSecondary"}
                     mr="2"
-                    disabled={letterLoading}>{
+                    disabled={empty || letterLoading}>{
                         recentlyCopied ? (
                             <CheckIcon
                                 className="anim-fade-scale"
@@ -64,7 +65,7 @@ const PanelFooterActions = ({
                 <Button
                     onClick={handleSave}
                     variant={saveState === "saved" ? "folioSuccess" : "folioPrimary"}
-                    disabled={letterLoading || saveState !== "idle"}
+                    disabled={empty || letterLoading || saveState !== "idle"}
                     {...getSaveButtonProps()}
                 />
             </Flex>

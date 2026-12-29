@@ -18,6 +18,7 @@ const LetterPanel = ({
   _onClose,
   finalCorrespondence,
   setFinalCorrespondence,
+  stageProposal,
   letterLoading,
   setLoading,
   handleGenerateLetterClick,
@@ -237,7 +238,7 @@ const LetterPanel = ({
                 isDictateMode ? (
                   <DictationWidget
                     patient={patient}
-                    setFinalCorrespondence={setFinalCorrespondence}
+                    stageProposal={stageProposal}
                     letterTemplates={letterTemplates}
                     setIsRefining={setIsRefining}
                     setLoading={setLoading}
@@ -272,6 +273,7 @@ const LetterPanel = ({
         <Box p="4" flexShrink={0} borderTopWidth="1px" borderTopColor="folio.line">
           <PanelFooterActions
             handleGenerateLetter={handleGenerateLetterClick}
+            empty={!finalCorrespondence}
             handleCopy={handleCopy}
             handleSave={handleSaveLetter}
             recentlyCopied={recentlyCopied}

@@ -281,7 +281,7 @@ const PatientDetails = ({
         onLetterSaved: () => setIsLetterModified(false),
         onNoteContentChanged: () => setIsSummaryModified(true),
         letterContent: letter.finalCorrespondence,
-        setLetterContent: letter.setFinalCorrespondence,
+        setLetterContent: letter.stageProposal,
         letterOpen: isOpen("letter"),
         openPanel: open,
     });
@@ -567,13 +567,15 @@ const PatientDetails = ({
                 />
 
                 <Letter
+                    key={draftKey}
+                    stageProposal={letter.stageProposal}
                     isOpen={isOpen("letter")}
                     onClose={() => close("letter")}
                     finalCorrespondence={letter.finalCorrespondence}
                     handleSaveLetter={letter.handleLetterSave}
                     setFinalCorrespondence={letter.setFinalCorrespondence}
                     handleRefineLetter={letter.handleRefineLetter}
-                    loading={letter.loading}
+                    loading={letter.loading || Boolean(letter.pendingProposal)}
                     handleGenerateLetterClick={letter.handleGenerateLetterClick}
                     setIsModified={letter.setIsModified}
                     patient={patient}
@@ -595,6 +597,29 @@ const PatientDetails = ({
                     onReasoningGenerated={handleReasoningGenerated}
                 />
             </VStack>
+            {letter.pendingProposal && <ConfirmDialog
+                isOpen
+                title="Review unverified letter"
+                body={<>
+                    Check every addition against the source, including requests and negatives.
+                    <br /><strong>Source</strong><br />
+                    <span dir="auto" style={{ whiteSpace: "pre-wrap", unicodeBidi: "plaintext" }}>
+                        {[patient.raw_transcription, ...Object.values(patient.template_data ?? {}),
+                            letter.pendingProposal.dictation].filter(Boolean).join("\n")}
+                    </span>
+                    <br /><strong>Proposed letter</strong><br />
+                    <span dir="auto" style={{ whiteSpace: "pre-wrap", unicodeBidi: "plaintext" }}>
+                        {letter.pendingProposal.text}
+                    </span>
+                    <br /><strong>Unverified changes</strong><br />
+                    <RevisionDiff before={{ raw_transcription: null, template_data: { Letter: letter.finalCorrespondence } }}
+                        after={{ raw_transcription: null, template_data: { Letter: letter.pendingProposal.text } }} />
+                </>}
+                confirmLabel="Accept for editing"
+                cancelLabel="Discard"
+                onClose={letter.discardProposal}
+                onConfirm={letter.acceptProposal}
+            />}
             <ConfirmDialog
                 isOpen={replacementPending}
                 onClose={cancelReplacement}

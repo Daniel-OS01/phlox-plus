@@ -1,8 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { letterApi } from "../api/letterApi";
 import type { LetterMessage, LetterTemplatesResponse } from "../api/letterApi";
-import { validateLetterData } from "../helpers/validationHelpers";
 import { useToastMessage } from "./UseToastMessage";
 
 export type SaveState = "idle" | "saving" | "saved";
@@ -12,6 +11,8 @@ export interface LetterPatient {
     name: string;
     gender: string;
     dob: string;
+    raw_transcription?: string | null;
+    ur_number?: string;
     template_key: string | null;
     template_data: Record<string, unknown> | null;
 }
@@ -33,29 +34,45 @@ export const useLetter = (setIsModified: SetIsModified) => {
     const [saveState, setSaveState] = useState<SaveState>("idle");
     const { showSuccessToast, showErrorToast } = useToastMessage();
 
+    const current = useRef<AbortController | null>(null);
+    const [pendingProposal, setProposal] = useState<{
+        text: string; context: LetterMessage[]; dictation?: string;
+    } | null>(null);
+
+    useEffect(() => () => current.current?.abort(), []);
+
+    const begin = useCallback(() => {
+        current.current?.abort();
+        current.current = new AbortController();
+        return current.current.signal;
+    }, []);
+
+    const stageProposal = useCallback((text: string, dictation?: string) => {
+        begin();
+        setLoading(false);
+        setProposal({ text, context: [], dictation });
+    }, [begin]);
+
+    function acceptProposal(): void {
+        if (!pendingProposal) return;
+        setFinalCorrespondence(pendingProposal.text);
+        setLetterContext(pendingProposal.context);
+        setIsModified(true);
+        setProposal(null);
+    }
+
     const generateLetter = async (
         patient: LetterPatient,
         additionalInstructions?: string | null,
     ) => {
-        // Clear context at the start of generation
-        setLetterContext([]);
-        // We require both template_data and a template key
-        if (!patient?.template_data || !patient?.template_key) {
-            showErrorToast(
-                t("letter.toast.dataRequired"),
-            );
+        const fields = Object.values(patient.template_data ?? {}).some(value => String(value ?? "").trim());
+        if (!fields && !patient.raw_transcription?.trim()) {
+            showErrorToast(t("letter.toast.dataRequired"));
             return;
         }
-
+        const signal = begin();
         setLoading(true);
         try {
-            // Validate that necessary fields exist
-            validateLetterData({
-                patientName: patient.name,
-                gender: patient.gender,
-                dob: patient.dob,
-            });
-
             // If no additional instructions were provided, use default instructions from the template
             if (!additionalInstructions) {
                 const responseTemplates: LetterTemplatesResponse =
@@ -75,28 +92,29 @@ export const useLetter = (setIsModified: SetIsModified) => {
                 }
             }
 
-            // Call the generateLetter API with the required fields (context is null on first generation)
+            if (signal.aborted) return;
             const response = await letterApi.generateLetter({
-                patientName: patient.name,
-                gender: patient.gender,
-                dob: patient.dob,
-                template_data: patient.template_data,
+                signal,
+                patientName: patient.name ?? "",
+                gender: patient.gender ?? "",
+                dob: patient.dob ?? "",
+                template_data: fields ? patient.template_data : { Source: patient.raw_transcription },
                 additional_instruction: additionalInstructions,
                 context: null,
             });
-            setFinalCorrespondence(response.letter);
-            setIsModified(true);
-            showSuccessToast(t("letter.toast.generated"));
+            if (!signal.aborted) setProposal({ text: response.letter, context: [] });
         } catch (error) {
+            if (signal.aborted) return;
             console.error("Error generating letter:", error);
             showErrorToast(error.message || t("letter.toast.generateFailed"));
         } finally {
-            setLoading(false);
+            if (!signal.aborted) setLoading(false);
         }
     };
 
     const saveLetter = async (noteId: number) => {
-        if (!noteId || !finalCorrespondence) {
+        const task = current.current;
+        if (pendingProposal || !noteId || !finalCorrespondence) {
             showErrorToast(t("letter.toast.saveRequired"));
             return;
         }
@@ -104,6 +122,7 @@ export const useLetter = (setIsModified: SetIsModified) => {
         setSaveState("saving");
         try {
             await letterApi.saveLetter(noteId, finalCorrespondence);
+            if (task !== current.current) return;
             setIsModified(false);
             setSaveState("saved");
             setTimeout(() => setSaveState("idle"), 2000);
@@ -123,6 +142,7 @@ export const useLetter = (setIsModified: SetIsModified) => {
         onSuccess = () => {},
     }: RefineLetterArgs) {
         if (!refinementInput.trim()) return;
+        const signal = begin();
 
         setLoading(true);
         try {
@@ -146,10 +166,12 @@ export const useLetter = (setIsModified: SetIsModified) => {
 
             // Call the generateLetter API; the server truncates the context
             const response = await letterApi.generateLetter({
-                patientName: patient.name,
-                gender: patient.gender,
-                dob: patient.dob,
-                template_data: patient.template_data ?? {},
+                signal,
+                patientName: patient.name ?? "",
+                gender: patient.gender ?? "",
+                dob: patient.dob ?? "",
+                template_data: Object.values(patient.template_data ?? {}).some(Boolean)
+                    ? patient.template_data : { Source: patient.raw_transcription },
                 additional_instruction: additionalInstructions,
                 context: updatedContext,
             });
@@ -163,16 +185,15 @@ export const useLetter = (setIsModified: SetIsModified) => {
                 },
             ];
 
-            setLetterContext(newContext);
-            setFinalCorrespondence(response.letter);
-            setIsModified(true);
+            if (signal.aborted) return;
+            setProposal({ text: response.letter, context: newContext });
             onSuccess();
-            showSuccessToast(t("letter.toast.refined"));
         } catch (error) {
+            if (signal.aborted) return;
             console.error("Refinement error:", error);
             showErrorToast(t("letter.toast.refineFailed"));
         } finally {
-            setLoading(false);
+            if (!signal.aborted) setLoading(false);
         }
     }
 
@@ -181,27 +202,36 @@ export const useLetter = (setIsModified: SetIsModified) => {
     }
 
     async function loadLetter(noteId: number) {
+        const signal = begin();
         setLoading(true);
         try {
             const response = await letterApi.fetchLetter(noteId);
+            if (signal.aborted) return;
             setFinalCorrespondence(response.letter || "");
             setIsModified(false);
         } catch (error) {
+            if (signal.aborted) return;
             console.error("Error loading letter:", error);
             setFinalCorrespondence("");
             showErrorToast(t("letter.toast.loadFailed"));
         } finally {
-            setLoading(false);
+            if (!signal.aborted) setLoading(false);
         }
     }
 
     const resetLetter = useCallback(() => {
+        current.current?.abort();
+        setLoading(false);
+        setProposal(null);
+        setSaveState("idle");
         setFinalCorrespondence("");
         setLetterContext([]);
         setIsModified(false);
     }, [setIsModified]);
 
     return {
+        pendingProposal, stageProposal, acceptProposal,
+        discardProposal: () => setProposal(null),
         loading,
         finalCorrespondence,
         setFinalCorrespondence,

@@ -3,11 +3,14 @@ Tests for letter endpoints.
 We patch generation and saving functions.
 """
 
+from unittest.mock import AsyncMock, Mock
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from server.api.letter import router as letter_router
+from server.nlp_tools import letter
 
 app = FastAPI()
 app.include_router(letter_router, prefix="/api/letter")
@@ -184,3 +187,20 @@ def test_template_reset_requires_admin():
     with pytest.raises(HTTPException) as exc:
         reset_templates()
     assert exc.value.status_code == 403
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("output", ["Please add B", "אין להוסיף דבר", "Please retain A"])
+async def test_letter_stays_a_draft(output: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    generate = AsyncMock(return_value={"content": output})
+    monkeypatch.setattr(
+        letter, "get_llm_client", lambda: Mock(chat_with_structured_output=generate)
+    )
+    monkeypatch.setattr(letter.config_manager, "get_config", lambda: {"PRIMARY_MODEL": "fixture"})
+    source = "Please retain A. אין בקשה נוספת."
+    result = await letter.generate_letter_content("", "", "", {"Source": source})
+    assert generate.await_args is not None
+    messages = generate.await_args.kwargs["messages"]
+    assert "Do not add requests" in messages[0]["content"]
+    assert source in messages[-1]["content"]
+    assert result["letter"] == output

@@ -20,6 +20,7 @@ export interface LetterMessage {
 }
 
 export interface GenerateLetterParams {
+  signal?: AbortSignal;
   patientName: string;
   gender: string;
   dob: string;
@@ -109,6 +110,7 @@ export const letterApi = {
     }),
 
   generateLetter: async ({
+    signal,
     patientName,
     gender,
     dob,
@@ -117,9 +119,10 @@ export const letterApi = {
     additional_instruction,
   }: GenerateLetterParams): Promise<GenerateLetterResponse> => {
     return handleApiRequest({
-      apiCall: async () => {
+      apiCall: async (timeout: AbortSignal) => {
         const url = await buildApiUrl("/api/letter/generate");
         return universalFetch(url, {
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

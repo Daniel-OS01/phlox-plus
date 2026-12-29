@@ -1,5 +1,4 @@
 import { useRef, forwardRef, useImperativeHandle, useState, useEffect } from "react";
-import { useTranslation } from "react-i18next";
 import { useClipboard } from "../../../utils/hooks/useClipboard";
 
 import LetterPanel from "./LetterPanel";
@@ -13,6 +12,7 @@ const Letter = forwardRef(
       onClose,
       finalCorrespondence,
       setFinalCorrespondence,
+      stageProposal,
       handleSaveLetter,
       loading,
       handleGenerateLetterClick,
@@ -25,7 +25,6 @@ const Letter = forwardRef(
     ref,
   ) => {
     // State
-    const { t } = useTranslation();
     const [isRefining, setIsRefining] = useState(false);
     const [refinementInput, setRefinementInput] = useState("");
     const [recentlyCopied, setRecentlyCopied] = useState(false);
@@ -77,16 +76,18 @@ const Letter = forwardRef(
       }
     }, [isOpen, finalCorrespondence]);
 
-    const textToCopy = finalCorrespondence || t("letter.toast.noneAttached");
+    const textToCopy = finalCorrespondence || "";
     const { onCopy } = useClipboard(textToCopy, { format: "text/plain" });
 
     const handleCopy = () => {
+      if (!textToCopy) return;
       onCopy();
       setRecentlyCopied(true);
       setTimeout(() => setRecentlyCopied(false), 2000);
     };
 
     const handleSave = async () => {
+      if (!finalCorrespondence || !patient?.id) return;
       setSaveState("saving");
       try {
         await handleSaveLetter();
@@ -168,6 +169,7 @@ const Letter = forwardRef(
           onClose={handleClose}
           finalCorrespondence={finalCorrespondence}
           setFinalCorrespondence={setFinalCorrespondence}
+          stageProposal={stageProposal}
           letterLoading={loading}
           setLoading={setGeneralLoading}
           handleGenerateLetterClick={handleGenerateLetterClick}

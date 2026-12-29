@@ -24,11 +24,12 @@ export const useLetterTemplates = (noteId) => {
 
     // Fetch letter templates
     useEffect(() => {
-        if (!noteId) return;
+        let cancelled = false;
 
         letterApi
             .fetchLetterTemplates()
             .then((response) => {
+                if (cancelled) return;
                 setLetterTemplates(response.templates);
                 if (response.default_template_id) {
                     setDefaultTemplateId(response.default_template_id);
@@ -49,6 +50,7 @@ export const useLetterTemplates = (noteId) => {
             .catch((err) =>
                 console.error("Error fetching letter templates:", err),
             );
+        return () => { cancelled = true; };
     }, [noteId]);
 
     const selectTemplate = (template) => {

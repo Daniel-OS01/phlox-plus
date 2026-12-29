@@ -323,3 +323,213 @@ describe("Summary imperative handle", () => {
         textareas.forEach((el) => expect(el.style.height).toBe("0px"));
     });
 });
+
+describe("Summary manual source entry", () => {
+    const mixedSource =
+        "Section 12 — כותרת ראשונה\nSecond line!";
+
+    it("is visible on empty new encounters without recording and updates patient only on Apply", () => {
+        let currentPatient: Patient | null = {
+            ...patient,
+            id: null,
+            raw_transcription: null,
+            template_data: { pmh: "• Hypertension", plan: "1. Review" },
+            transcription_duration: null,
+            process_duration: null,
+            note_citations: null,
+        };
+        const setPatient = vi.fn((updater) => {
+            currentPatient =
+                typeof updater === "function" ? updater(currentPatient) : updater;
+        });
+        const setIsModified = vi.fn();
+        const handleSavePatientData = vi.fn();
+
+        renderSummary(
+            {},
+            currentPatient,
+            {
+                isNewPatient: true,
+                setPatient,
+                setIsModified,
+                handleSavePatientData,
+            },
+        );
+
+        const region = screen.getByRole("region", {
+            name: "Encounter source text",
+        });
+        expect(region).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Add source text" }));
+        const editor = screen.getByLabelText("Manual encounter source text");
+        expect(editor).toHaveAttribute("dir", "auto");
+
+        fireEvent.change(editor, { target: { value: mixedSource } });
+        expect(setPatient).not.toHaveBeenCalled();
+        expect(setIsModified).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+        expect(setPatient).toHaveBeenCalledTimes(1);
+        expect(setIsModified).toHaveBeenCalledWith(true);
+        expect(handleSavePatientData).not.toHaveBeenCalled();
+        expect(currentPatient?.raw_transcription).toBe(mixedSource);
+        expect(currentPatient?.template_data).toEqual({
+            pmh: "• Hypertension",
+            plan: "1. Review",
+        });
+
+        // Existing Save button persists later.
+        fireEvent.click(screen.getByRole("button", { name: t("action.save") as string }));
+        expect(handleSavePatientData).toHaveBeenCalledTimes(1);
+    });
+
+    it("confirms replacement on existing encounters, preserves template_data, and clears stale citations and durations", async () => {
+        let currentPatient: Patient | null = {
+            ...patient,
+            id: 42,
+            raw_transcription: "S1: previous audio transcript",
+            transcription_duration: 145,
+            process_duration: 12,
+            template_data: { pmh: "• Hypertension", plan: "1. Review" },
+            note_citations: {
+                transcript_line_count: 1,
+                resolved: ["pmh::0"],
+                fields: {
+                    plan: [
+                        {
+                            line_index: 0,
+                            text: "1. Review",
+                            sources: [0],
+                            contradicts: [],
+                            verdict: "supported",
+                        },
+                    ],
+                },
+            },
+        };
+        const setPatient = vi.fn((updater) => {
+            currentPatient =
+                typeof updater === "function" ? updater(currentPatient) : updater;
+        });
+        const setIsModified = vi.fn();
+
+        renderSummary(
+            {},
+            currentPatient,
+            {
+                isEncounterSaved: true,
+                setPatient,
+                setIsModified,
+            },
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Edit source text" }));
+        fireEvent.change(screen.getByLabelText("Manual encounter source text"), {
+            target: { value: mixedSource },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+        expect(await screen.findByText("Replace source text?")).toBeInTheDocument();
+        expect(setPatient).not.toHaveBeenCalled();
+        expect(setIsModified).not.toHaveBeenCalled();
+
+        fireEvent.click(
+            await screen.findByRole("button", { name: "Replace source text" }),
+        );
+
+        expect(setPatient).toHaveBeenCalledTimes(1);
+        expect(setIsModified).toHaveBeenCalledWith(true);
+        expect(currentPatient?.raw_transcription).toBe(mixedSource);
+        expect(currentPatient?.template_data).toEqual({
+            pmh: "• Hypertension",
+            plan: "1. Review",
+        });
+        expect(currentPatient?.note_citations).toBeNull();
+        expect(currentPatient?.transcription_duration).toBeNull();
+        expect(currentPatient?.process_duration).toBeNull();
+    });
+
+    it("does not leak unapplied drafts or lose source text across encounter switches", () => {
+        const encounterA: Patient = {
+            ...patient,
+            id: 101,
+            ur_number: "UR101",
+            raw_transcription: "Encounter A source",
+        };
+        const encounterB: Patient = {
+            ...patient,
+            id: 202,
+            ur_number: "UR202",
+            raw_transcription: "Encounter B source",
+        };
+
+        templateMock.useTemplateSelection.mockReturnValue(defaultTemplateContext);
+        const setPatient = vi.fn();
+        const setIsModified = vi.fn();
+
+        const { rerender } = renderWithProviders(
+            <Summary
+                isSummaryCollapsed={false}
+                patient={encounterA}
+                setPatient={setPatient}
+                handleGenerateLetterClick={vi.fn()}
+                handleSavePatientData={vi.fn()}
+                onWrapUp={vi.fn()}
+                setIsModified={setIsModified}
+                onCopy={vi.fn()}
+                selectTemplate={vi.fn()}
+            />,
+        );
+
+        // Open editor and type an unapplied draft on Encounter A.
+        fireEvent.click(screen.getByRole("button", { name: "Edit source text" }));
+        fireEvent.change(screen.getByLabelText("Manual encounter source text"), {
+            target: { value: "Unsaved draft for A" },
+        });
+        expect(setPatient).not.toHaveBeenCalled();
+
+        // Switch to Encounter B: editor resets so A's draft cannot overwrite B.
+        rerender(
+            <Summary
+                isSummaryCollapsed={false}
+                patient={encounterB}
+                setPatient={setPatient}
+                handleGenerateLetterClick={vi.fn()}
+                handleSavePatientData={vi.fn()}
+                onWrapUp={vi.fn()}
+                setIsModified={setIsModified}
+                onCopy={vi.fn()}
+                selectTemplate={vi.fn()}
+            />,
+        );
+
+        expect(screen.queryByLabelText("Manual encounter source text")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Edit source text" }));
+        expect(screen.getByLabelText("Manual encounter source text")).toHaveValue(
+            "Encounter B source",
+        );
+
+        // Switch back to Encounter A: A's source text is still intact.
+        rerender(
+            <Summary
+                isSummaryCollapsed={false}
+                patient={encounterA}
+                setPatient={setPatient}
+                handleGenerateLetterClick={vi.fn()}
+                handleSavePatientData={vi.fn()}
+                onWrapUp={vi.fn()}
+                setIsModified={setIsModified}
+                onCopy={vi.fn()}
+                selectTemplate={vi.fn()}
+            />,
+        );
+
+        expect(screen.queryByLabelText("Manual encounter source text")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Edit source text" }));
+        expect(screen.getByLabelText("Manual encounter source text")).toHaveValue(
+            "Encounter A source",
+        );
+    });
+});

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { handleProcessingComplete } from "../helpers/processingHelpers";
 import { buildNoteCitations } from "../patient/citations";
@@ -25,15 +25,14 @@ export const useTranscriptionApply = ({
     setIsSummaryCollapsed,
     summaryRef,
 }: UseTranscriptionApplyArgs) => {
-    // Shadow copy of the pre-transcription raw text.
-    const previousTranscriptionRef = useRef<string | null>(null);
+    const [pending, setPending] = useState<{
+        encounter: Patient;
+        data: TranscriptionResult;
+        resize: boolean;
+    } | null>(null);
 
-    const handleTranscriptionComplete = (
-        data: TranscriptionResult,
-        triggerResize = false,
-    ) => {
+    const apply = (data: TranscriptionResult, triggerResize: boolean) => {
         const isRestoration = data.isRestoration === true;
-        previousTranscriptionRef.current = patient?.raw_transcription ?? null;
 
         if (
             !hasTranscriptionOccurred &&
@@ -91,5 +90,27 @@ export const useTranscriptionApply = ({
         });
     };
 
-    return { handleTranscriptionComplete };
+    const handleTranscriptionComplete = (data: TranscriptionResult, resize = false) => {
+        const replacesSource = patient?.raw_transcription && data.rawTranscription !== undefined &&
+            data.rawTranscription !== patient.raw_transcription;
+        const replacesFields = Object.entries(data.fields ?? {}).some(([key, value]) =>
+            patient?.template_data?.[key] && patient.template_data[key] !== value,
+        );
+        if (patient && !data.isRestoration && (replacesSource || replacesFields)) {
+            setLoading(false);
+            setPending({ encounter: patient, data, resize });
+            return;
+        }
+        apply(data, resize);
+    };
+
+    return {
+        handleTranscriptionComplete,
+        replacementPending: pending !== null && pending.encounter === patient,
+        cancelReplacement: () => setPending(null),
+        confirmReplacement: () => {
+            if (pending && pending.encounter === patient) apply(pending.data, pending.resize);
+            setPending(null);
+        },
+    };
 };

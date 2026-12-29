@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -63,6 +63,7 @@ class SavePatientRequest(BaseModel):
     """
 
     patientData: Patient
+    save_mode: Literal["standard", "manual"] = "standard"
     adaptive_refinement: dict[str, AdaptiveRefinementData] | None = None
 
     class Config:

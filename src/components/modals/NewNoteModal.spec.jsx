@@ -376,3 +376,11 @@ describe("NewNoteModal new-patient flow", () => {
         ).toBeInTheDocument();
     });
 });
+
+it("opens a blank text encounter without the demographics form", async () => {
+    baseProps.createNewPatient.mockResolvedValueOnce({ raw_transcription: "" });
+    renderModal();
+    fireEvent.click(screen.getByRole("button", { name: /start with text/i }));
+    await waitFor(() => expect(baseProps.onComplete).toHaveBeenCalledWith({ cameFromSearch: false }));
+    expect(baseProps.setPatient).toHaveBeenCalledWith({ raw_transcription: "", isNewEncounter: true });
+});

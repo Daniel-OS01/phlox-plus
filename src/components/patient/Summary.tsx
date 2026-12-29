@@ -21,6 +21,7 @@ import { useTemplateChange } from "../../utils/hooks/useTemplateChange";
 import ConfirmDialog from "../common/ConfirmDialog";
 import AgentEditDiffMarker from "./AgentEditDiffMarker";
 import GroundedTextarea from "./GroundedTextarea";
+import SourceEditor from "./SourceEditor";
 import { citationKey } from "../../utils/patient/citations";
 import { isFullyUnverified, matchCitationsToLines } from "../../utils/patient/citationMatching";
 import type { Patient } from "../../utils/patient/types";
@@ -150,6 +151,26 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
         };
       });
     };
+
+    const handleApplyManualSource = (nextRawTranscription: string | null) => {
+      setPatient((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          raw_transcription: nextRawTranscription,
+          template_data: { ...(prev.template_data ?? {}) },
+          note_citations: null,
+          transcription_duration: null,
+          process_duration: null,
+        };
+      });
+      setIsModified(true);
+    };
+
+    const encounterKey =
+      patient.id != null
+        ? `id:${patient.id}`
+        : `new:${patient.ur_number ?? ""}:${patient.encounter_date ?? ""}`;
 
     const rawText = patient.raw_transcription ?? "";
     const citationsActive =
@@ -341,6 +362,11 @@ const Summary = forwardRef<SummaryHandle, SummaryProps>(
 
           <Collapsible.Root open={!isSummaryCollapsed}>
             <Collapsible.Content>
+              <SourceEditor
+                key={encounterKey}
+                rawTranscription={patient.raw_transcription}
+                onApply={handleApplyManualSource}
+              />
               <Box className="note-fields-container">
                 <VStack gap="0" align="stretch">
                   {currentTemplate?.fields?.map(renderField)}

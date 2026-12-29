@@ -143,7 +143,7 @@ async def ground_note_endpoint(request: GroundNoteRequest):
 
 @router.post("/save")
 async def save_patient_data(request: SavePatientRequest, background_tasks: BackgroundTasks):
-    """Saves patient data immediately and processes summarization in background.
+    """Persist an encounter without scheduling inference for manual saves.
 
     The save operation returns quickly without waiting for LLM calls.
     Encounter summarization and primary condition extraction happen asynchronously.
@@ -151,12 +151,10 @@ async def save_patient_data(request: SavePatientRequest, background_tasks: Backg
     patient = request.patientData
 
     try:
-        # Generate task token for deduplication
-        task_token = summarization_manager.generate_token()
-
-        # Clear summary fields - will be populated in background
-        patient.encounter_summary = None
-        patient.primary_condition = None
+        if request.save_mode == "standard":
+            patient = patient.model_copy(
+                update={"encounter_summary": None, "primary_condition": None}
+            )
 
         # Save or update the patient immediately (no LLM call)
         if patient.id:
@@ -167,6 +165,10 @@ async def save_patient_data(request: SavePatientRequest, background_tasks: Backg
             note_id = await asyncio.to_thread(save_patient, patient)
             logging.info(f"Patient saved with ID: {note_id}")
 
+        if request.save_mode == "manual":
+            return {"id": note_id}
+
+        task_token = summarization_manager.generate_token()
         # Queue background summarization
         background_tasks.add_task(
             process_encounter_summarization,

@@ -11,7 +11,7 @@ import {
     Portal,
 } from "@chakra-ui/react";
 import { toaster } from "@/components/ui/toaster";
-import { LuArrowLeft, LuSearch, LuUserPlus } from "react-icons/lu";
+import { LuArrowLeft, LuFileText, LuSearch, LuUserPlus } from "react-icons/lu";
 import { DEFAULT_TOAST_CONFIG } from "../../utils/constants";
 import { CandidateRow, PathHalf } from "../patient/NewNoteStartCard";
 import UrSearchField from "../patient/UrSearchField";
@@ -164,6 +164,12 @@ const NewNoteModal = ({
                             >
                                 {view === "choose" ? (
                                     <Flex gap={3} mb={2}>
+                                        <PathHalf
+                                            icon={LuFileText}
+                                            title={t("patient.startText", "Start with text")}
+                                            subtitle={t("patient.typeOrPaste", "Type or paste a transcript")}
+                                            onClick={() => commitNewPatient({})}
+                                        />
                                         <PathHalf
                                             icon={LuUserPlus}
                                             title={t("modal.newNote.newPatient")}

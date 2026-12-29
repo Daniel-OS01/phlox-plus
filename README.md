@@ -41,6 +41,13 @@ Phlox is a free, open-source, AI scribe with a built-in patient management syste
 
 ### Desktop App
 
+For offline writing, start the desktop process with `PHLOX_OFFLINE=1` in its
+environment. Check for **Offline** in the sidebar after unlocking. Use manual
+text entry and local note storage. Inference (including local engines), speech,
+embeddings, tools, downloads and companion discovery are unavailable. Restart
+without the variable to resume normal operation. This mode applies to the
+managed desktop app and server. It does not control other processes on the device.
+
 Pre-built Apple Silicon (macOS) binaries, Flatpaks (Linux - Vulkan), and Windows (x86-64) Installers are available from [GitHub Releases](https://github.com/bloodworks-io/phlox/releases). See [the release process](/.github/RELEASE.md) for how releases are signed and verified.
 
 The desktop app comes bundled with both transcription and LLM inference engines. Models can be downloaded from within the application.

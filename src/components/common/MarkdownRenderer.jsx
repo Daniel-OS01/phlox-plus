@@ -1,10 +1,13 @@
+import { invoke } from "@tauri-apps/api/core";
 import React from "react";
 import ReactMarkdown from "react-markdown";
 import { useTranslation } from "react-i18next";
 import { Box, Text, Link, Popover } from "@chakra-ui/react";
 import remarkGfm from "remark-gfm";
 import { LuBookOpen, LuBriefcaseMedical, LuDatabase, LuGlobe, LuX } from "react-icons/lu";
+
 import { expandCitationNumbers } from "@/utils/chat/messageParser";
+import { isTauri } from "../../utils/helpers/apiConfig";
 
 /**
  * Remark plugin: turn ``[N]`` and grouped ``[N, M]`` tokens in text into
@@ -138,10 +141,11 @@ const CitationTag = ({ index, citation, displayLabel }) => {
           ? t("common.citation.openSource")
           : null;
 
-    const openUrl = (e) => {
+    const openUrl = async (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (!url) return;
+        if (isTauri() && await invoke("offline_server_port") !== null) return;
         if (isInternal) {
             const a = document.createElement("a");
             a.href = url;
@@ -250,7 +254,8 @@ const CitationTag = ({ index, citation, displayLabel }) => {
                             borderColor="folio.line"
                         >
                             <Link
-                                href={url}
+                                as="button"
+                                type="button"
                                 fontSize="xs"
                                 color="folio.info"
                                 _hover={{ textDecoration: "underline" }}
@@ -281,6 +286,7 @@ const MarkdownRenderer = ({ children, citations, citationRemap, ...props }) => {
         <ReactMarkdown
             remarkPlugins={[remarkGfm, remarkInlineCitations]}
             components={{
+                ...(isTauri() && { img: ({ alt }) => <span>{alt}</span> }),
                 p: ({ children }) => <p dir="auto">{children}</p>,
                 li: ({ children, className }) => <li dir="auto" className={className}>{children}</li>,
                 a: ({ href, children }) => {

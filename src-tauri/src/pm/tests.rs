@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn offline_sidecars_and_discovery() {
+    if !offline_mode() {
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .env("PHLOX_OFFLINE", "1")
+            .args(["--exact", "pm::tests::offline_sidecars_and_discovery"])
+            .status()
+            .unwrap();
+        assert!(result.success());
+        return;
+    }
+    let mut manager = ProcessManagerState::default();
+    assert!(manager.start_llama(None).is_err());
+    assert!(manager.start_embedding(None).is_err());
+    assert!(manager.start_whisper(None).is_err());
+    assert!(!manager.start_companion().unwrap());
+}
+
+#[test]
 fn parse_ports_line_well_formed() {
     let ports = parse_ports_line("PORTS:5000,8082,8081,8083|TOKEN:abcdef0123").unwrap();
     assert_eq!(ports.server, 5000);

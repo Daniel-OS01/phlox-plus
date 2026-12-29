@@ -49,6 +49,7 @@ from server.schemas.patient import (
 )
 from server.transcription.grounding import ground_note
 from server.utils.current_user import restrict_admin_scope
+from server.utils.offline import OFFLINE
 
 router = APIRouter()
 
@@ -151,7 +152,7 @@ async def save_patient_data(request: SavePatientRequest, background_tasks: Backg
     patient = request.patientData
 
     try:
-        if request.save_mode == "standard":
+        if not OFFLINE and request.save_mode == "standard":
             patient = patient.model_copy(
                 update={"encounter_summary": None, "primary_condition": None}
             )
@@ -165,7 +166,7 @@ async def save_patient_data(request: SavePatientRequest, background_tasks: Backg
             note_id = await asyncio.to_thread(save_patient, patient)
             logging.info(f"Patient saved with ID: {note_id}")
 
-        if request.save_mode == "manual":
+        if OFFLINE or request.save_mode == "manual":
             return {"id": note_id}
 
         task_token = summarization_manager.generate_token()

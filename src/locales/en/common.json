@@ -1189,6 +1189,7 @@
         "switchToSystem": "Switch to System Appearance",
         "useSystemAppearance": "Use system appearance",
         "status": {
+            "offline": "Offline",
             "allConnected": "All services connected",
             "services": "Services: {{llm}} LLM, {{whisper}} Transcription{{embedding}}",
             "embeddingSuffix": ", {{mark}} Embedding"

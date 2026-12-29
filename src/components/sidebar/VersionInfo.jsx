@@ -105,6 +105,9 @@ const ThemeCycleButton = ({ isCollapsed, fontSize }) => {
 
 const StatusIcon = ({ serverStatus, isCollapsed }) => {
   const { t } = useTranslation();
+  if (serverStatus.offline) {
+    return <Badge role="status">{t("sidebar.status.offline")}</Badge>;
+  }
   // embedding is null in Docker/external mode (no distinct embedding server);
   // only count it when the backend reports it as applicable.
   const embeddingApplicable =

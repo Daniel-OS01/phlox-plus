@@ -200,6 +200,7 @@ pub fn run() {
             pm::ProcessManagerState::default(),
         )))
         .invoke_handler(tauri::generate_handler![
+            commands::offline_server_port,
             commands::get_server_port,
             commands::get_llm_port,
             commands::get_whisper_port,

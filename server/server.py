@@ -41,6 +41,7 @@ from server.middleware import (
     TrustedProxyMiddleware,
     invalid_trusted_proxy_entries,
 )
+from server.utils.offline import OFFLINE, OfflineRoutes, install_offline_guard
 from server.utils.parent_watchdog import start_parent_watchdog
 
 logging.basicConfig(
@@ -75,6 +76,9 @@ else:
 async def lifespan(_app: FastAPI):
     from server.middleware import RateLimitMiddleware
 
+    # Windows creates a loopback socket pair while constructing the event loop.
+    if not IS_DOCKER:
+        install_offline_guard()
     # Startup
     scheduler.start()
     # Clean up zombie IPs from rate limiter every 5 minutes
@@ -185,6 +189,8 @@ def initialize_and_get_app():
     # This ensures TrustedProxy sets client_ip before RateLimit needs it
 
     # Add request body size limit (innermost - runs after auth, wraps raw ASGI receive)
+    if OFFLINE:
+        app.add_middleware(OfflineRoutes)
     app.add_middleware(RequestBodyLimitMiddleware)
 
     # Add token verification middleware

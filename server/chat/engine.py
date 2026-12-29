@@ -113,13 +113,14 @@ class ChatEngine:
         filtered_history = [m for m in cleaned_conversation_history if m.get("role") != "system"]
 
         # Build system messages with patient context (mode selects the prompt)
+        if mode == "rag":
+            raw_transcription = None
+            patient_context = None
         template_fields = patient_context.get("template_fields") if patient_context else None
         message_list = (
-            build_system_messages(patient_context, template_fields, mode) + filtered_history
+            build_system_messages(patient_context, template_fields, mode, raw_transcription)
+            + filtered_history
         )
-
-        # Debug-level only: the message list embeds patient context (PHI)
-        self.logger.debug(f"Message list: {message_list}")
 
         # First call to determine if we need literature or direct response
         self.logger.info("Initial LLM call to determine tool usage...")

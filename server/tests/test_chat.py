@@ -172,3 +172,11 @@ async def test_vision_capability_requires_admin():
 
 if __name__ == "__main__":
     test_chat_endpoint_streaming()
+
+
+def test_blank_open_note_does_not_start_generation():
+    context = {"name": "", "dob": "", "ur_number": "", "template_data": {"a": "  "}}
+    with patch("server.api.chat.ChatEngine", autospec=True) as engine:
+        response = client.post("/api/chat", json={"messages": [], "patient_context": context})
+        assert response.status_code == 422
+        engine.return_value.stream_chat.assert_not_called()

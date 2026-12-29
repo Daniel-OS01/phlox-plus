@@ -44,32 +44,13 @@ describe("formatPatientContext", () => {
         expect(errorSpy).toHaveBeenCalledTimes(1);
     });
 
-    it("returns null and logs when the template is missing", () => {
-        const errorSpy = vi
-            .spyOn(console, "error")
-            .mockImplementation(() => {});
-        expect(formatPatientContext(null, patientData)).toBeNull();
-        expect(errorSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it("returns null when template fields are not an array", () => {
-        const errorSpy = vi
-            .spyOn(console, "error")
-            .mockImplementation(() => {});
-        expect(
-            formatPatientContext({ fields: "nope" }, patientData),
-        ).toBeNull();
-        expect(errorSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it("returns null when the patient has no template data yet", () => {
-        const errorSpy = vi
-            .spyOn(console, "error")
-            .mockImplementation(() => {});
-        expect(
-            formatPatientContext(template, { ...patientData, template_data: null }),
-        ).toBeNull();
-        expect(errorSpy).toHaveBeenCalledTimes(1);
+    it("keeps fields when template metadata is absent or malformed", () => {
+        for (const value of [null, { fields: "nope" }]) {
+            expect(formatPatientContext(value, patientData)).toMatchObject({
+                template_fields: [], template_data: patientData.template_data,
+            });
+        }
+        expect(formatPatientContext(template, { template_data: null }).template_data).toEqual({});
     });
 
     it("builds the backend context payload from patient + template", () => {

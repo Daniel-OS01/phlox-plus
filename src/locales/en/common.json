@@ -147,6 +147,7 @@
             "analyzeLabel": "Analyze attached image",
             "analysisFailed": "I couldn't analyze that image."
         },
+        "emptyNote": "Add text to the open note before sending.",
         "errorBubble": "Error: {{message}}",
         "toolAction": {
             "searchingPubMed": "Searching PubMed evidence",

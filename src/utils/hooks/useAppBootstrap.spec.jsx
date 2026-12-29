@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { isForceSplashEnabled } from "../helpers/featureFlags";
 import { useAppBootstrap } from "./useAppBootstrap";
 import { renderWithProviders } from "../../test/utils";
 import { isTauri } from "../../utils/helpers/apiConfig";
@@ -182,7 +183,7 @@ describe("useAppBootstrap", () => {
         );
     });
 
-    it("finishes initialization after server readiness, settings, and grace period", async () => {
+    it("finishes initialization after server readiness, settings, and completed onboarding", async () => {
         vi.mocked(isTauri).mockReturnValue(true);
         encryptionApiMock.getStatus.mockResolvedValue({
             has_setup: true,
@@ -224,5 +225,82 @@ describe("useAppBootstrap", () => {
         expect(settingsApiMock.fetchUserSettings).toHaveBeenCalled();
         expect(screen.getByTestId("initializing")).toHaveTextContent("false");
         expect(screen.getByTestId("gate")).toBeEmptyDOMElement();
+    });
+
+    it.each([{}, { has_completed_splash_screen: "false" }, null])(
+        "blocks malformed settings %j without opening setup",
+        async (value) => {
+            vi.mocked(isTauri).mockReturnValue(false);
+            settingsApiMock.fetchUserSettings.mockResolvedValue(value);
+            renderBootstrap();
+            await act(async () => vi.advanceTimersByTimeAsync(0));
+            expect(screen.queryByText("splash-complete")).toBeNull();
+            expect(screen.getByRole("button", { name: /retry/i })).toBeVisible();
+        },
+    );
+
+    it("requires explicit resumption for incomplete settings or an absent row", async () => {
+        vi.mocked(isTauri).mockReturnValue(false);
+        settingsApiMock.fetchUserSettings.mockResolvedValue({ has_completed_splash_screen: false });
+        renderBootstrap();
+        await act(async () => vi.advanceTimersByTimeAsync(0));
+        expect(screen.queryByText("splash-complete")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /resume/i }));
+        expect(screen.getByText("splash-complete")).toBeVisible();
+    });
+
+    it("keeps a completed desktop profile gated during failed reads and retries", async () => {
+        vi.mocked(isTauri).mockReturnValue(true);
+        encryptionApiMock.getStatus.mockResolvedValue({
+            has_setup: true, has_database: true, has_keychain: false,
+        });
+        settingsApiMock.fetchUserSettings.mockRejectedValue(new TypeError("offline"));
+        renderBootstrap();
+        await act(async () => vi.advanceTimersByTimeAsync(0));
+        fireEvent.click(screen.getByText("unlock-complete"));
+        fireEvent.click(screen.getByText("server-ready"));
+        await act(async () => vi.advanceTimersByTimeAsync(4000));
+        expect(settingsApiMock.fetchUserSettings).toHaveBeenCalledTimes(3);
+        expect(screen.queryByText("splash-complete")).toBeNull();
+        settingsApiMock.fetchUserSettings.mockResolvedValue({ has_completed_splash_screen: true });
+        await act(async () => fireEvent.click(screen.getByRole("button", { name: /retry/i })));
+        expect(screen.getByTestId("gate")).toBeEmptyDOMElement();
+    });
+
+    it("does not offer password creation when status fails", async () => {
+        vi.mocked(isTauri).mockReturnValue(true);
+        encryptionApiMock.getStatus.mockRejectedValue(new Error("unavailable"));
+        renderBootstrap();
+        await act(async () => vi.advanceTimersByTimeAsync(0));
+        expect(screen.queryByText("setup-complete")).toBeNull();
+        expect(screen.getByRole("button", { name: /retry/i })).toBeVisible();
+    });
+
+    it("holds the gate until a delayed response confirms completion", async () => {
+        vi.mocked(isTauri).mockReturnValue(false);
+        const pending = Promise.withResolvers();
+        settingsApiMock.fetchUserSettings.mockReturnValueOnce(pending.promise);
+        renderBootstrap();
+        await act(async () => vi.advanceTimersByTimeAsync(8000));
+        expect(screen.getByTestId("initializing")).toHaveTextContent("true");
+        await act(async () => pending.resolve({ has_completed_splash_screen: true }));
+        expect(screen.getByTestId("initializing")).toHaveTextContent("false");
+    });
+
+    it("only forces onboarding when the development flag is enabled", async () => {
+        vi.mocked(isTauri).mockReturnValue(false);
+        vi.mocked(isForceSplashEnabled).mockReturnValueOnce(true);
+        renderBootstrap();
+        expect(screen.getByText("splash-complete")).toBeVisible();
+        expect(settingsApiMock.fetchUserSettings).not.toHaveBeenCalled();
+    });
+
+    it("does not retry an authorization failure automatically", async () => {
+        vi.mocked(isTauri).mockReturnValue(false);
+        settingsApiMock.fetchUserSettings.mockRejectedValueOnce({ status: 401 });
+        renderBootstrap();
+        await act(async () => vi.advanceTimersByTimeAsync(5000));
+        expect(settingsApiMock.fetchUserSettings).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole("alert")).toBeVisible();
     });
 });

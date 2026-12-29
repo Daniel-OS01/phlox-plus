@@ -445,14 +445,15 @@ fn nvidia_vram_mb() -> Option<u64> {
 
 /// Check if encryption has been set up (database file exists)
 #[tauri::command]
-pub fn has_encryption_setup() -> bool {
+pub fn has_encryption_setup() -> Result<bool, String> {
     encryption::has_encryption_setup()
+        .map_err(|e| format!("Failed to check encryption setup: {}", e))
 }
 
 /// Check if database file exists
 #[tauri::command]
-pub fn has_database() -> bool {
-    encryption::database_exists()
+pub fn has_database() -> Result<bool, String> {
+    encryption::database_exists().map_err(|e| format!("Failed to check database: {}", e))
 }
 
 /// Check if passphrase is cached in keychain
@@ -503,18 +504,24 @@ pub fn clear_keychain() -> Result<(), String> {
     Ok(())
 }
 
-/// Get encryption setup status for UI
-#[tauri::command]
-pub fn get_encryption_status() -> serde_json::Value {
-    let has_setup = encryption::has_encryption_setup();
-    let has_db = encryption::database_exists();
+fn build_encryption_status(
+    db_exists: Result<bool, EncryptionError>,
+) -> Result<serde_json::Value, String> {
+    let has_db = db_exists.map_err(|e| format!("Failed to check encryption status: {}", e))?;
+    let has_setup = has_db;
     let has_keychain = encryption::has_keychain_entry();
 
-    serde_json::json!({
+    Ok(serde_json::json!({
         "has_setup": has_setup,
         "has_database": has_db,
         "has_keychain": has_keychain
-    })
+    }))
+}
+
+/// Get encryption setup status for UI
+#[tauri::command]
+pub fn get_encryption_status() -> Result<serde_json::Value, String> {
+    build_encryption_status(encryption::database_exists())
 }
 
 /// Start the Phlox server (warm start - no passphrase yet).
@@ -655,5 +662,32 @@ mod tests {
     #[test]
     fn synthesize_perf_class_is_none_outside_linux() {
         assert!(synthesize_perf_class().is_none());
+    }
+
+    #[test]
+    fn build_encryption_status_propagates_io_and_missing_dir_errors() {
+        let err = build_encryption_status(Err(EncryptionError::DataDirUnavailable)).unwrap_err();
+        assert!(err.contains("Unable to determine Phlox data directory"));
+
+        let io_err = EncryptionError::DatabaseStatusCheck {
+            path: std::path::PathBuf::from("synthetic/bloodworks.io/Phlox/phlox_database.sqlite"),
+            source: std::io::Error::new(std::io::ErrorKind::PermissionDenied, "access denied"),
+        };
+        let err = build_encryption_status(Err(io_err)).unwrap_err();
+        assert!(err.contains("Failed to check encryption status"));
+        assert!(err.contains("access denied"));
+    }
+
+    #[test]
+    fn build_encryption_status_reports_true_and_false_states() {
+        let present = build_encryption_status(Ok(true)).unwrap();
+        assert_eq!(present["has_setup"], true);
+        assert_eq!(present["has_database"], true);
+        assert_eq!(present["has_keychain"], false);
+
+        let absent = build_encryption_status(Ok(false)).unwrap();
+        assert_eq!(absent["has_setup"], false);
+        assert_eq!(absent["has_database"], false);
+        assert_eq!(absent["has_keychain"], false);
     }
 }

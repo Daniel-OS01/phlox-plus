@@ -1,8 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
-mod encryption;
 mod companion;
+mod data_dir;
+mod encryption;
 mod pm;
 mod process;
 

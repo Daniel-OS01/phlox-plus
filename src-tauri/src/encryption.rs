@@ -14,6 +14,14 @@ pub enum EncryptionError {
     PassphraseTooShort,
     #[error("Passphrase required")]
     PassphraseRequired,
+    #[error("Unable to determine Phlox data directory")]
+    DataDirUnavailable,
+    #[error("Failed to check database status at {path}: {source}")]
+    DatabaseStatusCheck {
+        path: std::path::PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 // =============================================================================
@@ -22,21 +30,39 @@ pub enum EncryptionError {
 
 /// Get the platform-specific data directory
 pub fn get_data_dir() -> Option<std::path::PathBuf> {
-    dirs::data_dir().map(|d| d.join("Phlox"))
+    #[cfg(target_os = "windows")]
+    {
+        dirs::data_local_dir().map(crate::data_dir::windows_data_dir)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        dirs::data_dir().map(|dir| dir.join("Phlox"))
+    }
 }
 
 /// Check if encryption has been set up (database file exists)
-pub fn has_encryption_setup() -> bool {
+pub fn has_encryption_setup() -> Result<bool, EncryptionError> {
     database_exists()
 }
 
 /// Check if database file exists
-pub fn database_exists() -> bool {
-    if let Some(data_dir) = get_data_dir() {
-        let db_path = data_dir.join("phlox_database.sqlite");
-        return db_path.exists();
-    }
-    false
+pub fn database_exists() -> Result<bool, EncryptionError> {
+    let data_dir = get_data_dir();
+    database_exists_in(data_dir.as_deref())
+}
+
+/// Check if database file exists within a resolved data directory,
+/// propagating missing-directory and I/O errors instead of returning false.
+pub(crate) fn database_exists_in(
+    data_dir: Option<&std::path::Path>,
+) -> Result<bool, EncryptionError> {
+    let dir = data_dir.ok_or(EncryptionError::DataDirUnavailable)?;
+    crate::data_dir::check_database_exists_in_dir(dir).map_err(|source| {
+        EncryptionError::DatabaseStatusCheck {
+            path: crate::data_dir::database_path(dir),
+            source,
+        }
+    })
 }
 
 /// Check if passphrase is cached in keychain
@@ -118,5 +144,34 @@ mod tests {
     fn test_unlock_empty() {
         let result = unlock_with_passphrase("");
         assert!(matches!(result, Err(EncryptionError::PassphraseRequired)));
+    }
+
+    #[test]
+    fn test_database_exists_in_none_returns_data_dir_unavailable() {
+        let result = database_exists_in(None);
+        assert!(matches!(result, Err(EncryptionError::DataDirUnavailable)));
+    }
+
+    #[test]
+    fn test_database_exists_in_synthetic_dir() {
+        let base = std::env::temp_dir().join(format!(
+            "phlox_enc_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let local = base.join("Local");
+        std::fs::create_dir_all(&local).unwrap();
+        let data_dir = crate::data_dir::windows_data_dir(local);
+
+        assert_eq!(database_exists_in(Some(&data_dir)).unwrap(), false);
+
+        std::fs::create_dir_all(&data_dir).unwrap();
+        std::fs::write(crate::data_dir::database_path(&data_dir), b"db").unwrap();
+        assert_eq!(database_exists_in(Some(&data_dir)).unwrap(), true);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

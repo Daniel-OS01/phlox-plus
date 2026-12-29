@@ -94,7 +94,7 @@ pub struct ProcessManagerState {
 
 /// Get the phlox data directory.
 pub fn phlox_dir() -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join("Phlox"))
+    crate::encryption::get_data_dir()
 }
 
 /// Get the PID file path for a service.

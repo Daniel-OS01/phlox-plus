@@ -9,40 +9,22 @@ export const formatPatientContext = (template, patientData) => {
      * Returns patient context object with name, dob, ur_number, encounter_date,
      * template_data, and template_fields.
      */
-    if (!patientData || !template) {
-        console.error(
-            "Patient data and template are required for chat context",
-            {
-                hasPatientData: !!patientData,
-                hasTemplate: !!template,
-            },
-        );
+    if (!patientData) {
+        console.error("chat_note_missing");
         return null;
     }
-
-    // Check if template has fields
-    if (!template.fields || !Array.isArray(template.fields)) {
-        console.error("Template fields are not properly loaded:", template);
-        return null;
-    }
-
-    const { template_data } = patientData;
-
-    if (!template_data) {
-        console.error("No template data available");
-        return null;
-    }
-
+    const fields = Array.isArray(template?.fields) ? template.fields : [];
+    const template_data = patientData.template_data ?? {};
     return {
-        name: patientData.name,
-        dob: patientData.dob,
-        ur_number: patientData.ur_number,
+        name: patientData.name ?? "",
+        dob: patientData.dob ?? "",
+        ur_number: patientData.ur_number ?? "",
         gender: patientData.gender,
         address: patientData.address,
         phone: patientData.phone,
         encounter_date: patientData.encounter_date,
         template_data: template_data,
-        template_fields: template.fields.map((field) => ({
+        template_fields: fields.map((field) => ({
             field_key: field.field_key,
             field_name: field.field_name,
         })),

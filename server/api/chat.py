@@ -162,7 +162,6 @@ async def chat(
     """
     try:
         logging.info("Received chat request")
-        logging.debug(f"Chat request: {chat_request}")
 
         conversation_history = chat_request.messages
         raw_transcription = chat_request.raw_transcription
@@ -170,6 +169,15 @@ async def chat(
             chat_request.patient_context.model_dump() if chat_request.patient_context else None
         )
         mode = chat_request.mode
+        if mode == "rag":
+            patient_context = None
+            raw_transcription = None
+        elif patient_context is not None:
+            fields = patient_context.get("template_data") or {}
+            if not (raw_transcription or "").strip() and not any(
+                value is not None and str(value).strip() for value in fields.values()
+            ):
+                raise HTTPException(422, "The open note is empty")
 
         async def generate():
             chunk_count = 0
@@ -183,6 +191,8 @@ async def chat(
                 yield f"data: {json.dumps(chunk)}\n\n"
 
         return StreamingResponse(generate(), media_type="text/event-stream")
+    except HTTPException:
+        raise
     except Exception as e:
         logging.error(f"An error occurred: {e}")
         raise HTTPException(status_code=500, detail="Internal server error") from e

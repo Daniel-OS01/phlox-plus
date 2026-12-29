@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { timings } from "../localTimings";
 import { chatApi } from "../api/chatApi";
@@ -78,6 +78,9 @@ export const useChat = ({ mode = "patient" } = {}) => {
     const [showSuggestions, setShowSuggestions] = useState(true);
     const [loading, setLoading] = useState(false);
 
+    const active = useRef(null);
+    useEffect(() => () => active.current?.abort(), []);
+
     const sendMessage = useCallback(
         async (
             input,
@@ -88,8 +91,15 @@ export const useChat = ({ mode = "patient" } = {}) => {
         ) => {
             if (!input.trim() && !attachments) return;
 
-            // For patient mode, require patient and template
-            if (mode === "patient" && (!patient || !currentTemplate)) return;
+            if (mode === "patient" && (!patient || (!rawTranscription?.trim() &&
+                !Object.values(patient.template_data ?? {}).some(value => String(value ?? "").trim())))) {
+                setMessages(prev => [...prev, { role: "assistant",
+                    content: t("chat.emptyNote", "Add text to the open note before sending.") }]);
+                return;
+            }
+            active.current?.abort();
+            const controller = new AbortController();
+            active.current = controller;
 
             setLoading(true);
             setChatExpanded(true);
@@ -160,10 +170,12 @@ export const useChat = ({ mode = "patient" } = {}) => {
                 // Stream the response
                 for await (const chunk of chatApi.streamMessage(
                     messagesForApi,
-                    rawTranscription,
+                    mode === "patient" ? rawTranscription : null,
                     patientContext,
                     mode,
+                    controller.signal,
                 )) {
+                    if (controller.signal.aborted) return;
                     if (
                         !firstChunkSeen &&
                         (chunk.type === "chunk" || chunk.type === "status")
@@ -294,11 +306,11 @@ export const useChat = ({ mode = "patient" } = {}) => {
                         }
                     }
                 }
-                if (fullContent) completion();
+                if (!controller.signal.aborted && fullContent) completion();
             } catch (error) {
-                console.error("Error in chat:", error);
+                if (controller.signal.aborted) return;
                 setMessages((prev) => [
-                    ...prev,
+                    ...(prev.at(-1)?.loading ? prev.slice(0, -1) : prev),
                     {
                         role: "assistant",
                         content: t("chat.errorBubble", {
@@ -307,13 +319,15 @@ export const useChat = ({ mode = "patient" } = {}) => {
                     },
                 ]);
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         },
         [messages, mode, t],
     );
 
     const clearChat = useCallback(() => {
+        active.current?.abort();
+        setLoading(false);
         setMessages([]);
         setUserInput("");
         setShowSuggestions(true);

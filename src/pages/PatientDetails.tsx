@@ -583,11 +583,12 @@ const PatientDetails = ({
                 />
 
                 <Chat
+                    key={draftKey}
                     isOpen={isOpen("chat")}
                     onClose={() => close("chat")}
                     patientData={patient}
                     currentTemplate={currentTemplate}
-                    rawTranscription={patient.raw_transcription}
+                    rawTranscription={buffered ?? patient.raw_transcription}
                 />
 
                 <ReasoningPanel

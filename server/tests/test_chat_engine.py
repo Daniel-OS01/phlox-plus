@@ -369,3 +369,54 @@ async def test_bracketed_ids_not_shifted_for_tools_without_citations(monkeypatch
 
     end_events = [e for e in events if e.get("type") == "end"]
     assert end_events[0]["function_response"]["citations"] == [{"title": "w1"}, {"title": "w2"}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["patient", "rag"])
+async def test_active_note_reaches_scripted_model_only_in_note_mode(monkeypatch, mode):
+    fake = _FakeConfigManager({"prompts": {}, "options": {"general": {}}})
+    monkeypatch.setattr("server.chat.engine.config_manager", fake)
+    monkeypatch.setattr("server.chat.config.prompts.config_manager", fake)
+    monkeypatch.setattr("server.chat.engine.get_tools_definition", lambda *_: [])
+    monkeypatch.setattr("server.chat.engine.chat_thinking_enabled", lambda: False)
+    llm = _ScriptedLLMClient([[_chunk({"content": "ok"})]])
+    engine = _make_engine(llm)
+    context = {
+        "template_data": {"old": "synthetic-field", "missing": None},
+        "template_fields": [{"field_key": "missing", "field_name": "Missing"}],
+    }
+    events = [
+        event
+        async for event in engine.get_streaming_response(
+            [{"role": "user", "content": "Review"}],
+            raw_transcription="מקור-123",
+            patient_context=context,
+            mode=mode,
+        )
+    ]
+    assert events
+    prompt = llm.calls[0][0]["content"]
+    assert ("synthetic-field" in prompt) == (mode == "patient")
+    assert "Missing:" not in prompt
+
+
+@pytest.mark.asyncio
+async def test_source_only_quick_chat(monkeypatch):
+    fake = _FakeConfigManager({"prompts": {}, "options": {"general": {}}})
+    monkeypatch.setattr("server.chat.engine.config_manager", fake)
+    monkeypatch.setattr("server.chat.config.prompts.config_manager", fake)
+    monkeypatch.setattr("server.chat.engine.get_tools_definition", lambda *_: [])
+    monkeypatch.setattr("server.chat.engine.chat_thinking_enabled", lambda: False)
+    llm = _ScriptedLLMClient([[_chunk({"content": "ok"})]])
+    engine = _make_engine(llm)
+    events = [
+        event
+        async for event in engine.get_streaming_response(
+            [{"role": "user", "content": "Review"}],
+            raw_transcription="מקור-123",
+            patient_context={"template_data": {}},
+            mode="patient",
+        )
+    ]
+    assert events
+    assert "מקור-123" in llm.calls[0][0]["content"]

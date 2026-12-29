@@ -104,9 +104,11 @@ export const chatApi = {
         rawTranscription = null,
         patientContext = null,
         mode = "patient",
+        signal?: AbortSignal,
     ) {
         const url = await buildApiUrl("/api/chat");
         const response = await universalFetch(url, {
+            signal,
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

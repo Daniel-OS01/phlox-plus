@@ -146,7 +146,7 @@ describe("useAppBootstrap", () => {
         expect(invokeMock).toHaveBeenCalledWith("start_server_command");
     });
 
-    it("returns to unlock and raises a toast when server startup fails", async () => {
+    it("keeps retry mounted and raises a toast when server startup fails", async () => {
         vi.mocked(isTauri).mockReturnValue(true);
         encryptionApiMock.getStatus.mockResolvedValue({
             has_setup: true,
@@ -172,10 +172,8 @@ describe("useAppBootstrap", () => {
             await vi.advanceTimersByTimeAsync(0);
         });
 
-        expect(
-            screen.getByRole("button", { name: "unlock-complete" }),
-        ).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "server-error" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "unlock-complete" })).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "server-error" })).toBeInTheDocument();
         expect(toasterMock.create).toHaveBeenCalledWith(
             expect.objectContaining({
                 type: "error",

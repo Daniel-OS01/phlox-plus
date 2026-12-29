@@ -97,7 +97,6 @@ export const useAppBootstrap = () => {
     };
 
     const handleServerError = () => {
-        setPhase("unlock");
         toaster.create({
             title: t("bootstrap.toast.serverError"),
             description: t("bootstrap.toast.serverStartFailed"),
@@ -116,7 +115,7 @@ export const useAppBootstrap = () => {
             case "unlock":
                 return <EncryptionUnlock onComplete={() => setPhase("server")} />;
             case "server":
-                return <ServerStartupLoader onReady={handleServerReady} onError={handleServerError} />;
+                return <ServerStartupLoader onReady={handleServerReady} onError={handleServerError} onBack={() => setPhase("unlock")} />;
             case "encryptionError":
             case "settingsError":
                 return (

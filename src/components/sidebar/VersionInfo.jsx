@@ -20,6 +20,7 @@ import {
     LuLogOut,
     LuTriangleAlert,
 } from "react-icons/lu";
+import { pollSerially } from "../../utils/pollSerially";
 import { settingsApi } from "../../utils/api/settingsApi";
 import { authApi } from "../../utils/api/authApi";
 import { isTauri, clearStoredToken } from "../../utils/helpers/apiConfig";
@@ -175,23 +176,16 @@ const VersionInfo = ({ isCollapsed }) => {
 
   // The Folio sidebar remains dark in both application modes.
 
-  useEffect(() => {
-    // Check server status
-    const checkStatus = async () => {
-      try {
-        const data = await settingsApi.fetchServerStatus();
-        setServerStatus(data);
-      } catch (error) {
-        console.error("Error checking server status:", error);
-      }
-    };
-
-    checkStatus();
-    // Set up interval to check status periodically.
-    const intervalId = setInterval(checkStatus, 15000);
-
-    return () => clearInterval(intervalId);
-  }, []);
+  useEffect(() => pollSerially({
+    request: settingsApi.fetchServerStatus,
+    interval: 15000,
+    timeout: 20000,
+    onResponse: (data) => {
+      setServerStatus(data);
+      return "continue";
+    },
+    onFailure: () => console.warn("sidebar_status_unavailable"),
+  }), []);
 
   // Display for the collapsed sidebar
   if (isCollapsed) {

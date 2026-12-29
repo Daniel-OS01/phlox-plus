@@ -43,6 +43,30 @@ describe("ServerStartupLoader", () => {
         expect(onError).not.toHaveBeenCalled();
     });
 
+    it("keeps only one slow probe in flight and ignores late success after unmount", async () => {
+        let finish;
+        settingsApiMock.fetchServerStatus.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+        const onReady = vi.fn();
+        const { unmount } = renderWithProviders(<ServerStartupLoader onReady={onReady} onError={vi.fn()} />);
+        await act(async () => vi.advanceTimersByTimeAsync(4100));
+        expect(settingsApiMock.fetchServerStatus).toHaveBeenCalledTimes(1);
+        const signal = settingsApiMock.fetchServerStatus.mock.calls[0][0];
+        unmount();
+        expect(signal.aborted).toBe(true);
+        await act(async () => finish({ ready: true }));
+        expect(onReady).not.toHaveBeenCalled();
+    });
+
+    it("transitions once after a slow successful probe", async () => {
+        settingsApiMock.fetchServerStatus.mockImplementation(() => new Promise(resolve =>
+            setTimeout(() => resolve({ ready: true }), 3500)));
+        const onReady = vi.fn();
+        renderWithProviders(<ServerStartupLoader onReady={onReady} onError={vi.fn()} />);
+        await act(async () => vi.advanceTimersByTimeAsync(9000));
+        expect(onReady).toHaveBeenCalledTimes(1);
+        expect(settingsApiMock.fetchServerStatus).toHaveBeenCalledTimes(1);
+    });
+
     it("times out after sixty seconds and reports the error to the parent", async () => {
         settingsApiMock.fetchServerStatus.mockRejectedValue(
             new Error("not ready"),

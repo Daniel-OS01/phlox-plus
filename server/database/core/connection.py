@@ -25,7 +25,7 @@ from pathlib import Path
 
 import sqlcipher3 as sqlite3
 from server.constants import DATA_DIR
-from server.database.core.backup import create_backup
+from server.database.core.backup import verify_before_upgrade
 from server.database.core.initialization import (
     initialize_templates,
     set_initial_default_template,
@@ -138,10 +138,13 @@ class PatientDatabase:
                     "If you have forgotten your passphrase, your data cannot be recovered."
                 )
         self.ensure_data_directory()
-        # Create backup before any database operations/migrations
-        create_backup(self.db_path, Path(self.db_dir))
         self.connect_to_database()
-        run_migrations(self)  # Run migrations first to create tables
+        try:
+            verify_before_upgrade(self.db, Path(self.db_path), self.encryption_key)
+            run_migrations(self)
+        except (OSError, ValueError, RuntimeError, sqlite3.Error):
+            self.db.close()
+            raise
         self.ensure_default_templates()  # Then ensure default templates
         self.set_initial_default_template()  # Set phlox as default template
 

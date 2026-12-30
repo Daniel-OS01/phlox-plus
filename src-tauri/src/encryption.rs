@@ -30,6 +30,9 @@ pub enum EncryptionError {
 
 /// Get the platform-specific data directory
 pub fn get_data_dir() -> Option<std::path::PathBuf> {
+    if let Some(root) = std::env::var_os("PHLOX_TEST_PROFILE") {
+        return crate::data_dir::test_profile_path(std::path::Path::new(&root));
+    }
     #[cfg(target_os = "windows")]
     {
         dirs::data_local_dir().map(crate::data_dir::windows_data_dir)

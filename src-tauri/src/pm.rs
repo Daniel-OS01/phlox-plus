@@ -1352,6 +1352,10 @@ impl ProcessManagerState {
             service.stop();
         }
 
+        if std::env::var_os("PHLOX_TEST_PROFILE").is_some() {
+            return;
+        }
+
         // Fallback: kill any orphans by name pattern
         kill_process_by_name("phlox-llama-server", "phlox-llama-server");
         kill_process_by_name("phlox-whisper-server", "phlox-whisper-server");

@@ -55,7 +55,13 @@ def get_app_directories():
         # For Tauri desktop app
         logger.info("Running in desktop environment; setting up directories")
         logger.info(f"IS_DOCKER={IS_DOCKER}")
-        data_dir = Path(user_data_dir(APP_NAME, APP_AUTHOR))
+        profile = os.environ.get("PHLOX_TEST_PROFILE")
+        if profile is None:
+            data_dir = Path(user_data_dir(APP_NAME, APP_AUTHOR))
+        elif Path(profile).is_absolute() and Path(profile).is_dir():
+            data_dir = Path(profile) / "data"
+        else:
+            raise ValueError("PHLOX_TEST_PROFILE requires an existing absolute directory")
         logger.info("Data directory: %s", data_dir)
         build_dir = None  # No need to serve static files
 

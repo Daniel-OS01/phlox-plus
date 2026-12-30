@@ -145,6 +145,10 @@ pub fn kill_all_processes() {
         }
     }
 
+    if std::env::var_os("PHLOX_TEST_PROFILE").is_some() {
+        return;
+    }
+
     // Fallback: kill by name pattern for any orphaned processes.
     // The embedding server uses the same binary as the LLM server, so
     // phlox-llama-server covers both.

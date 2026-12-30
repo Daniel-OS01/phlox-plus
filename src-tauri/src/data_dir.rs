@@ -11,6 +11,11 @@ pub const APP_NAME: &str = "Phlox";
 pub const WINDOWS_APP_AUTHOR: &str = "bloodworks.io";
 pub const DATABASE_FILENAME: &str = "phlox_database.sqlite";
 
+/// Resolve the data folder inside an explicitly selected test profile.
+pub fn test_profile_path(root: &Path) -> Option<PathBuf> {
+    (root.is_absolute() && root.is_dir()).then(|| root.join("data"))
+}
+
 /// Match the Windows desktop server's platformdirs author and product layout.
 pub fn windows_data_dir(local: PathBuf) -> PathBuf {
     local.join(WINDOWS_APP_AUTHOR).join(APP_NAME)
@@ -52,6 +57,18 @@ pub fn check_database_exists_in_dir(data_dir: &Path) -> io::Result<bool> {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn test_profile_requires_an_existing_absolute_root() {
+        let root = TempRoot::new("profile");
+        assert_eq!(
+            test_profile_path(root.path()),
+            Some(root.path().join("data"))
+        );
+        assert_eq!(test_profile_path(Path::new("")), None);
+        assert_eq!(test_profile_path(Path::new("relative")), None);
+        assert_eq!(test_profile_path(&root.path().join("missing")), None);
+    }
 
     static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
 

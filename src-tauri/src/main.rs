@@ -182,6 +182,15 @@ fn reveal_main_window(window: tauri::WebviewWindow) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if let Some(root) = std::env::var_os("PHLOX_TEST_PROFILE") {
+        let root = std::path::PathBuf::from(root);
+        if data_dir::test_profile_path(&root).is_none() {
+            eprintln!("PHLOX_TEST_PROFILE requires an existing absolute directory");
+            return;
+        }
+        #[cfg(target_os = "windows")]
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", root.join("webview"));
+    }
     let log_plugin = tauri_plugin_log::Builder::default()
         .targets([
             Target::new(TargetKind::Stdout),
